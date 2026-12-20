@@ -191,12 +191,14 @@ export default function Account({ session }: { session: Session }) {
         OtherStyles="mt-5"
         titleColor="text-muted"
       />
-      <View className="mt-5">
-        <Text className="text-base font-pmedium text-muted">Email</Text>
-        <View className="mt-2 w-full rounded-2xl border-2 border-line bg-card px-4 py-4">
-          <Text className="font-psemibold text-base text-ink">{emailAddress || 'No email available'}</Text>
-        </View>
-      </View>
+      <FormField
+        title="Email"
+        value={emailAddress || 'No email available'}
+        OtherStyles="mt-5"
+        titleColor="text-muted"
+        requiredReason="If you'd like to change your email, contact support, or delete this account and create it again."
+        locked
+      />
       {/* The same field as sign-up, so the saved number shows with its flag
           and country code, and a new one is saved in the same +44… form */}
       <PhoneField

@@ -6,7 +6,7 @@ type FormFieldProps = {
   title: string
   value: string
   placeholder?: string
-  handleChangeText: (value: string) => void
+  handleChangeText?: (value: string) => void
   OtherStyles?: string
   titleColor?: string
   isRequired?: boolean
@@ -17,6 +17,8 @@ type FormFieldProps = {
   // Hide what's typed, with a show/hide toggle. Defaults to on for fields
   // titled "Password"; set it for other password fields.
   secret?: boolean
+  // Shows the value greyed out, for something that can't be changed here.
+  locked?: boolean
 }
 
 const FormField = ({
@@ -31,6 +33,7 @@ const FormField = ({
   inputClassName = 'border-line bg-card',
   hasError = false,
   secret,
+  locked = false,
   ...props
 }: FormFieldProps) => {
   const isSecret = secret ?? title === 'Password'
@@ -67,7 +70,10 @@ const FormField = ({
         {requiredReason && (
           <TouchableOpacity
             ref={questionRef}
+            accessibilityRole="button"
+            accessibilityLabel={`Help with ${title}`}
             activeOpacity={0.8}
+            hitSlop={10}
             onPress={handleQuestionPress}
             className="h-6 w-6 items-center justify-center rounded-full border border-line bg-card"
           >
@@ -76,27 +82,38 @@ const FormField = ({
         )}
       </View>
 
-      <View className={`border-2 w-full h-14 px-4 rounded-2xl items-center flex-row ${hasError ? 'border-[#B3261E] bg-[#FBEAE8]' : inputClassName}`}>
-        <TextInput
-          className="flex-1 text-ink font-psemibold text-base"
-          value={value}
-          placeholder={placeholder}
-          placeholderTextColor="#8A8178"
-          onChangeText={handleChangeText}
-          secureTextEntry={isSecret && !showPassword}
-          autoCapitalize="none"
-          {...props}
-        />
-        {isSecret && (
-          <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
-            <Image
-              source={!showPassword ? icons.eye : icons.eyeHide}
-              className="w-6 h-6"
-              resizeMode="contain"
-            />
-          </TouchableOpacity>
-        )}
-      </View>
+      {locked ? (
+        <View
+          accessible
+          accessibilityLabel={`${title}, ${value}`}
+          accessibilityState={{ disabled: true }}
+          className="min-h-[56px] w-full justify-center rounded-2xl border-2 border-[#D5D3CF] bg-[#E3E2DF] px-5 py-3"
+        >
+          <Text className="font-pmedium text-base text-muted">{value}</Text>
+        </View>
+      ) : (
+        <View className={`border-2 w-full h-14 px-4 rounded-2xl items-center flex-row ${hasError ? 'border-[#B3261E] bg-[#FBEAE8]' : inputClassName}`}>
+          <TextInput
+            className="flex-1 text-ink font-psemibold text-base"
+            value={value}
+            placeholder={placeholder}
+            placeholderTextColor="#8A8178"
+            onChangeText={handleChangeText}
+            secureTextEntry={isSecret && !showPassword}
+            autoCapitalize="none"
+            {...props}
+          />
+          {isSecret && (
+            <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+              <Image
+                source={!showPassword ? icons.eye : icons.eyeHide}
+                className="w-6 h-6"
+                resizeMode="contain"
+              />
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
 
       {tooltipVisible && (
         <Modal transparent animationType="fade" onRequestClose={() => setTooltipVisible(false)}>
