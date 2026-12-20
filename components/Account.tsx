@@ -11,6 +11,7 @@ import FormField from '../components/FormField';
 import PhoneField, { isFullPhoneNumber } from '../components/PhoneField';
 import InfoModal from '../components/InfoModal';
 import ConfirmModal from '../components/ConfirmModal';
+import PrivacyLink from '../components/PrivacyLink';
 import { images } from '../constants';
 import SalonLogo from './SalonLogo';
 
@@ -258,6 +259,8 @@ export default function Account({ session }: { session: Session }) {
           Deleting your account removes your details and enquiry history for good.
         </Text>
       </View>
+
+      <PrivacyLink containerStyles="mt-2" />
     </View>
     </FormScrollView>
 

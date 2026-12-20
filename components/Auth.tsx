@@ -11,6 +11,7 @@ import PasswordStrengthMeter from './PasswordStrengthMeter'
 import InfoModal from './InfoModal'
 import GoogleSignInButton from './GoogleSignInButton'
 import TextLink from './TextLink'
+import PrivacyLink from './PrivacyLink'
 import SalonLogo from './SalonLogo';
 
 AppState.addEventListener('change', (state) => {
@@ -285,6 +286,8 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
               }}
             />
           </View>
+
+          <PrivacyLink />
         </View>
       </FormScrollView>
 
