@@ -796,6 +796,12 @@ const Services = () => {
                 <Text className="mt-3 font-pregular text-xs text-muted">Tap a date to select it.</Text>
               )}
 
+              {/* Every booking passes through here. A request, not a block: the
+                  salon would rather an adult books for anyone under 18. */}
+              <Text className="mt-3 font-pregular text-xs text-muted">
+                Under 18? Please ask a parent or guardian to book.
+              </Text>
+
               <TouchableOpacity
                 activeOpacity={0.82}
                 style={{ marginTop: 14, alignItems: 'center', borderRadius: 12, paddingVertical: 12, backgroundColor: selectedBookingDates.length === 0 ? '#E4DDD3' : '#1A1817' }}

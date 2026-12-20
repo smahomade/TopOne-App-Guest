@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from "expo-router";
 import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { images } from "../constants";
 import CustomButton from "@/components/CustomButton";
 import TextLink from "@/components/TextLink";
@@ -20,6 +20,7 @@ export default function Index() {
   // Loading is used to check whether session has obtained its data or not
   // Initalised as true because session is null meaning no data is there so it should keep loading till session is not null.
   const [loading, setLoading] = useState(true);
+  const insets = useSafeAreaInsets();
 
   // useFocusEffect is like the awake function in C#, when your on the index page this function auto calls itself.
   // everytime your on the index page it calls itself
@@ -54,7 +55,9 @@ export default function Index() {
 
   return (
     
-    <SafeAreaView className="bg-cream h-full ">
+    // No bottom edge: the photo carries on behind the phone's bottom bar
+    // instead of leaving a cream strip under it.
+    <SafeAreaView className="bg-cream h-full " edges={['top', 'left', 'right']}>
 
       {/* Full-screen background photo (React Native has deprecated ImageBackground) */}
       <View style={{ flex: 1 }}>
@@ -115,7 +118,8 @@ export default function Index() {
       {!loading && !session ? (
       <View style={{
             position: 'absolute', 
-            bottom: 30, 
+            // Keeps the link above the phone's bottom bar
+            bottom: insets.bottom + 30, 
             left: 0, 
             right: 0, 
             alignItems: 'center'
