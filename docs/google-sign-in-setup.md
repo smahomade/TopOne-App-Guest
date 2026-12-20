@@ -12,7 +12,7 @@ You'll end up with:
 - two environment variables, in `.env` and on EAS
 
 Supabase project: `unqumatnqfczxpsrbkmz`. App: bundle ID and Android package
-`com.topone.app`, EAS project `@linax/aora`.
+`uk.co.topone.app`, EAS project `@linax/aora`.
 
 ---
 
@@ -42,7 +42,7 @@ Supabase project: `unqumatnqfczxpsrbkmz`. App: bundle ID and Android package
 ## 2. Find the Android signing fingerprint (SHA-1)
 
 Google only accepts sign-ins from Android builds whose signing certificate it
-knows. EAS builds are signed with the keystore EAS keeps for `com.topone.app`.
+knows. EAS builds are signed with the keystore EAS keeps for `uk.co.topone.app`.
 
 ```bash
 npx eas-cli credentials -p android
@@ -74,8 +74,8 @@ In **Google Auth Platform → Clients → Create client**, make three clients:
 | Type | Fields | Keep |
 |---|---|---|
 | **Web application** | Name: `TopOne (Supabase)`. Authorised redirect URI: `https://unqumatnqfczxpsrbkmz.supabase.co/auth/v1/callback` | Client ID **and** client secret |
-| **Android** | Package name: `com.topone.app`. SHA-1: from step 2 | Client ID |
-| **iOS** | Bundle ID: `com.topone.app`. App Store ID and Team ID can wait until the app is on the App Store | Client ID |
+| **Android** | Package name: `uk.co.topone.app`. SHA-1: from step 2 | Client ID |
+| **iOS** | Bundle ID: `uk.co.topone.app`. App Store ID and Team ID can wait until the app is on the App Store | Client ID |
 
 Notes:
 
@@ -238,7 +238,7 @@ The iOS release is on hold, so this is left for later:
     the name on the very first sign-in, so save it to `profiles` then.
   - **Phone step:** reuse the existing add-phone screen.
   - **Apple Developer:** turn on the Sign in with Apple capability for
-    `com.topone.app`.
+    `uk.co.topone.app`.
   - **Supabase:** switch on the Apple provider with the bundle ID as client ID.
   - **Hidden emails:** "Hide My Email" gives relay addresses. For the Resend
     emails (confirmations, password resets) to reach them, register the
