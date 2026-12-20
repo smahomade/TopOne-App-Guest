@@ -50,8 +50,8 @@ const AddPhone = () => {
   const [saveError, setSaveError] = useState<string | null>(null)
 
   // Leaving is by "Finish signing up" or "Use a different account". The back button
-  // would leave a signed-in customer with no number, and the Messages tab
-  // would then send a waiting booking request without one.
+  // would leave a signed-in customer with no number, and a waiting booking
+  // request isn't sent without one.
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => true)
