@@ -12,7 +12,7 @@
 # showed the screen it was waiting for. The waits that stop the run if a screen
 # never appears allow 60-90 seconds. The link checks further down keep short
 # waits, because they only save a screenshot.
-appId: com.topone.app
+appId: uk.co.topone.app
 name: iPhone signed-out check
 ---
 - launchApp:

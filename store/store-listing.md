@@ -1,7 +1,7 @@
 # Store listing: TopOne customer app
 
 Text and answers to paste into Google Play Console and App Store Connect for
-the customer app (`com.topone.app`). The data-collection answers are in
+the customer app (`uk.co.topone.app`). The data-collection answers are in
 [data-disclosure.md](data-disclosure.md), and the staff app has its own file in
 the TopOne-App-Admin repo.
 

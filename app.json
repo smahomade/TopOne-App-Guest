@@ -9,7 +9,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.topone.app",
+      "bundleIdentifier": "uk.co.topone.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -19,7 +19,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "com.topone.app",
+      "package": "uk.co.topone.app",
       "intentFilters": [
         {
           "action": "VIEW",
