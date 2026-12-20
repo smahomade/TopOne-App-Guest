@@ -41,7 +41,7 @@ Browse the TopOne menu, request appointments and message the salon in one place.
 **Full description** (4,000)
 
 ```text
-TopOne Hair & Beauty is the official app for our salons in Richmond and Mayfair.
+TopOne Hair & Beauty is the official app for TopOne, the hair and beauty salon in London.
 
 Browse the full service menu, pick the services you want, choose the dates and time of day that suit you, and send your booking request straight to the salon. The team replies in the app to arrange your appointment.
 
@@ -49,7 +49,7 @@ What you can do:
 • See every service on the menu, with prices and how long each one takes
 • Put together a booking request with one or more services and your preferred dates
 • Message the salon and get replies in the app, plus an email if you miss one
-• Choose your salon and see its address and opening hours
+• See the salon's address and opening hours
 • Catch up on what's on: the latest offers and news from the salon
 • Browse the Collection, a gallery of recent looks by our stylists
 • Look around as a guest, or sign in with your email or Google account
@@ -68,9 +68,9 @@ landline as this app's support phone).
 
 | Asset | Size | Source |
 | --- | --- | --- |
-| App icon | 512 × 512 PNG | Scale down `assets/icon.png` (1024 × 1024) |
-| Feature graphic | 1024 × 500 PNG or JPG | To be made: logo and name on the cream background |
-| Phone screenshots | 2 to 8, e.g. 1080 × 2400 | From the Android emulator, signed in with the review account |
+| App icon | 512 × 512 PNG | `graphics/play-icon-512.png`, scaled down from `assets/icon.png` |
+| Feature graphic | 1024 × 500 PNG or JPG | `graphics/play-feature-1024x500.png`, the logo on the cream background |
+| Phone screenshots | 2 to 8, exactly 9:16, e.g. 1080 × 1920 (1080 × 2400 is refused) | From the Android emulator, signed in with the review account |
 
 Suggested screenshots, in order:
 
