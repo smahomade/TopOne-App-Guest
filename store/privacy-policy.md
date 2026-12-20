@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated: 18 November 2026**
+**Last updated: 26 November 2026**
 
 This policy explains what the TopOne app collects, why, and what you can do
 about it.
@@ -11,8 +11,9 @@ TopOne ("we", "us") operates the TopOne booking app.
 
 - Registered name: **Top One Class Limited**
 - Company number: **07989879**
-- Salon address: **31 The Quadrant, Richmond, Surrey, TW9 1ND**
-- Contact: **enquiriesrichmond@topone.co.uk**
+- Salon address: **31 The Quadrant, Richmond, Surrey, TW9 1DN**
+- Contact: **enquiriesrichmond@top1one.co.uk**
+- Phone: **0208 940 6111**
 
 We are the data controller for the personal data described here.
 
@@ -92,14 +93,14 @@ The app does not take payments and holds no card or financial details.
 You can delete your account at any time, in the app: **Profile → Delete
 Account**. This is immediate and cannot be undone.
 
-If you cannot access the app, email **enquiriesrichmond@topone.co.uk** and we will delete it
+If you cannot access the app, email **enquiriesrichmond@top1one.co.uk** and we will delete it
 for you.
 
 ## Your rights
 
 Under UK GDPR you can ask us to give you a copy of your data, correct it,
 delete it, restrict or object to how we use it, or transfer it elsewhere. Email
-**enquiriesrichmond@topone.co.uk** and we will respond within one month.
+**enquiriesrichmond@top1one.co.uk** and we will respond within one month.
 
 If you are unhappy with our response you can complain to the Information
 Commissioner's Office at [ico.org.uk](https://ico.org.uk).

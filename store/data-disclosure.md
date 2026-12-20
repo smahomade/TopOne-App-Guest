@@ -92,8 +92,9 @@ Only if you later add analytics. Currently: **nothing to declare.**
 ### Data deletion URL
 
 Play wants a **web page** for deletion requests, not just the in-app path.
-You need to create one at: **[DELETION REQUEST URL]** — it can be a simple page
-saying "delete in-app at Profile → Delete Account, or email us at [EMAIL]".
+It's live at **https://topone.co.uk/app-delete-account/**. It explains how to
+delete in the app (Profile → Delete Account) or by emailing
+enquiriesrichmond@top1one.co.uk.
 
 ---
 
