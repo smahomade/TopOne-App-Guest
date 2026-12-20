@@ -6,6 +6,7 @@ import { images } from '../../constants';
 import FormField from '../../components/FormField';
 import CustomButton from '../../components/CustomButton';
 import TextLink from '../../components/TextLink';
+import PrivacyLink from '../../components/PrivacyLink';
 import { router } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import PasswordStrengthMeter from '../../components/PasswordStrengthMeter';
@@ -228,6 +229,8 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
             </Text>
             <TextLink label="Sign in" href="/sign-in" sizeClassName="text-base" />
           </View>
+
+          <PrivacyLink />
         </View>
       </FormScrollView>
 
