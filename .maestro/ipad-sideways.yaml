@@ -1,0 +1,95 @@
+# The customer app turned sideways on an iPad. On iPads the app turns with the
+# screen (on iPhones it stays upright), so the main screens are checked both
+# ways. .maestro/run-ios.sh runs this after ios-check.yaml on iPads only, and
+# each takeScreenshot is saved for someone to look over. Nothing here signs in
+# or sends anything.
+#
+# The dates pop-up has no Close label to tap, so the app is restarted to get
+# back to the tabs. Waits are long for the same reason as in ios-check.yaml.
+appId: uk.co.topone.app
+name: iPad sideways check
+---
+- launchApp:
+    clearState: true
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil:
+    visible: "Book Appointment"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 01-start
+
+# Services, the stylist pop-up, the booking bar and the dates pop-up
+- tapOn: "Book Appointment"
+- extendedWaitUntil:
+    visible: "Available Services"
+    timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: 02-services
+- tapOn:
+    text: "Add"
+    index: 0
+- runFlow:
+    when:
+      visible: "Choose your stylist"
+    commands:
+      - takeScreenshot: 03-choose-stylist
+      - tapOn:
+          text: "Choose"
+          index: 0
+- waitForAnimationToEnd
+- takeScreenshot: 04-booking-bar
+- tapOn: "Choose dates"
+- extendedWaitUntil:
+    visible: "Choose preferred dates"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 05-calendar
+
+# The tabs
+- launchApp
+- extendedWaitUntil:
+    visible: "Book Appointment"
+    timeout: 60000
+- tapOn: "Book Appointment"
+- extendedWaitUntil:
+    visible: "Available Services"
+    timeout: 90000
+- tapOn: "Home(, tab.*)?"
+- waitForAnimationToEnd
+- takeScreenshot: 06-home
+- tapOn: "Collection(, tab.*)?"
+- waitForAnimationToEnd
+- takeScreenshot: 07-collection
+- tapOn:
+    text: ".*Tap to open.*"
+    index: 0
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: 08-collection-bundle
+- tapOn: "Profile(, tab.*)?"
+- waitForAnimationToEnd
+- takeScreenshot: 09-profile
+- tapOn: "Messages(, tab.*)?"
+- waitForAnimationToEnd
+- takeScreenshot: 10-messages
+
+# Sign in, with the keyboard open over it (nothing is typed)
+- launchApp
+- extendedWaitUntil:
+    visible: "Book Appointment"
+    timeout: 60000
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Log in to Top One"
+    timeout: 10000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: 11-sign-in
+- tapOn:
+    text: "Enter your email"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: 12-sign-in-keyboard
+
+# Back upright, so the next run on this simulator starts the usual way
+- setOrientation: PORTRAIT

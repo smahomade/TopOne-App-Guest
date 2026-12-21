@@ -2,8 +2,10 @@ name: iPhone simulator check
 
 # Builds the customer app for the iPhone simulator on one of GitHub's Macs,
 # then taps through the signed-out screens with Maestro (.maestro/ios-check.yaml)
-# on every iPhone screen size, each on its own Mac. Screenshots are saved as one
-# "iphone-<model>" artifact per model.
+# on every iPhone screen size, each on its own Mac, and on the largest and
+# smallest iPads, upright and sideways (.maestro/ipad-sideways.yaml).
+# Screenshots are saved as one "iphone-<model>" or "ipad-<model>" artifact per
+# model.
 #
 # It runs on every pull request, unless the change only touches files the app
 # doesn't use (notes, store pages, database scripts, server functions). It
@@ -170,6 +172,68 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: iphone-${{ matrix.iphone }}
+          path: maestro-out/
+          if-no-files-found: warn
+          retention-days: 14
+
+  ipads:
+    name: ${{ matrix.ipad }}
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # The largest and smallest iPad screens. Model names change with each
+        # new iPad, so the newest model whose name starts with this is used.
+        # The 13-inch iPad Pro's screenshots are the size the App Store asks
+        # for (2064 x 2752).
+        ipad:
+          - iPad Pro 13-inch             # 1032 x 1376
+          - iPad mini                    # 744 x 1133
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: simulator-app
+
+      - name: Unpack the app
+        run: |
+          ditto -x -k simulator-app.zip app
+          echo "APP_PATH=$(ls -d app/*.app | head -1)" >> "$GITHUB_ENV"
+
+      - name: Pick the newest model
+        env:
+          PREFIX: ${{ matrix.ipad }}
+        run: |
+          model="$(xcrun simctl list devicetypes --json \
+            | jq -r --arg p "$PREFIX" '.devicetypes[].name | select(startswith($p))' | sort | tail -1)"
+          if [ -z "$model" ]; then
+            echo "::error::This Mac has no simulator whose name starts with $PREFIX"
+            exit 1
+          fi
+          echo "Using $model"
+          echo "IPAD=$model" >> "$GITHUB_ENV"
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Tap through the app, upright and sideways
+        run: bash .maestro/run-ios.sh "$APP_PATH" "$IPAD"
+
+      - name: Save screenshots
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: ipad-${{ matrix.ipad }}
           path: maestro-out/
           if-no-files-found: warn
           retention-days: 14
