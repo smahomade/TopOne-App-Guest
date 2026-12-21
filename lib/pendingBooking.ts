@@ -58,7 +58,7 @@ export async function clearPendingBooking(): Promise<void> {
 	await AsyncStorage.removeItem(STORAGE_KEY);
 }
 
-// The Messages tab sends a saved request as soon as a session appears. A Google
+// The Messages tab picks up a saved request as soon as a session appears. A Google
 // sign-in still has to fill in the customer's name and phone number after
 // that, so it holds the request until the profile is done. The hold is only in
 // memory: if the app is closed half-way, the app asks for the phone number when

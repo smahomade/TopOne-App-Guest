@@ -2,7 +2,7 @@ import { ActivityIndicator, Alert, Animated, AppState, Easing, FlatList, Keyboar
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
-import { Session } from '@supabase/supabase-js';
+import type { Session, User } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import CustomButton from '@/components/CustomButton';
@@ -317,6 +317,29 @@ async function fetchConversationClosed(conversationId: string): Promise<boolean 
 	return Boolean(data?.closed_at);
 }
 
+/** The name to put on a booking request, and whether the salon has a number to ring. */
+async function fetchBookingContact(user: User): Promise<{ hasPhone: boolean; name: string }> {
+	const { data, error } = await supabase
+		.from('profiles')
+		.select('first_name, last_name, username, phone_number')
+		.eq('id', user.id)
+		.maybeSingle();
+
+	if (error) {
+		throw new Error(error.message);
+	}
+
+	const fullName = [data?.first_name, data?.last_name]
+		.map((part) => part?.trim())
+		.filter(Boolean)
+		.join(' ');
+
+	return {
+		hasPhone: Boolean(data?.phone_number?.trim()),
+		name: normalizeCustomerName(fullName || data?.username?.trim() || user.email?.split('@')[0] || ''),
+	};
+}
+
 async function sendMessageToAdmins(userId: string, messageText: string, conversationId?: string | null, locationId?: string | null) {
 	const payload: {
 		content: string;
@@ -573,9 +596,6 @@ const Book = () => {
 	const [hasResolvedSavedLocation, setHasResolvedSavedLocation] = useState(false);
 	const [draftMessage, setDraftMessage] = useState('');
 	const [sending, setSending] = useState(false);
-	const [customerName, setCustomerName] = useState('Customer');
-	// Booking requests wait for this, or they can go out signed "Customer".
-	const [customerNameReady, setCustomerNameReady] = useState(false);
 	const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
 	const flatListRef = useRef<FlatList>(null);
 	const searchParams = useLocalSearchParams<{ bookingDates?: string | string[]; bookingKey?: string | string[]; bookingServices?: string | string[] }>();
@@ -673,43 +693,6 @@ const Book = () => {
 			subscription.unsubscribe();
 		};
 	}, []);
-
-	useEffect(() => {
-		if (!session?.user?.id) {
-			setCustomerName('Customer');
-			setCustomerNameReady(false);
-			return;
-		}
-
-		let active = true;
-		setCustomerNameReady(false);
-
-		const loadCustomerName = async () => {
-			const { data } = await supabase
-				.from('profiles')
-				.select('first_name, last_name, username')
-				.eq('id', session.user.id)
-				.single();
-
-			if (!active) {
-				return;
-			}
-
-			const firstName = typeof data?.first_name === 'string' ? data.first_name.trim() : '';
-			const lastName = typeof data?.last_name === 'string' ? data.last_name.trim() : '';
-			const username = typeof data?.username === 'string' ? data.username.trim() : '';
-			const fullName = [firstName, lastName].filter(Boolean).join(' ').trim();
-
-			setCustomerName(normalizeCustomerName(fullName || firstName || username || session.user.email?.split('@')[0] || 'Customer'));
-			setCustomerNameReady(true);
-		};
-
-		void loadCustomerName();
-
-		return () => {
-			active = false;
-		};
-	}, [session]);
 
 	const userId = session?.user?.id ?? null;
 	const enabled = Boolean(userId) && hasResolvedSavedLocation;
@@ -1023,8 +1006,11 @@ const Book = () => {
 		};
 	}, [hasBookingParams, userId]);
 
+	// Sends the request, but only while the customer is on this screen. This tab
+	// can also be open underneath the sign-in and add-phone screens, where a new
+	// customer's name and number aren't saved yet.
 	useEffect(() => {
-		if (!userId || !bookingKey || !encodedBookingServices || !encodedBookingDates || !hasResolvedSavedLocation || !customerNameReady) {
+		if (!isFocused || !session || !userId || !bookingKey || !encodedBookingServices || !encodedBookingDates || !hasResolvedSavedLocation) {
 			return;
 		}
 
@@ -1053,10 +1039,41 @@ const Book = () => {
 			return;
 		}
 
-		claimedBookingKeys.add(bookingKey);
-		void clearPendingBooking();
-		const bookingMessage = buildBookingRequestMessage(customerName, parsedServices, parsedDates);
+		const savedBooking = { bookingKey, bookingServices: encodedBookingServices, bookingDates: encodedBookingDates };
+		let active = true;
+
 		void (async () => {
+			let contact: Awaited<ReturnType<typeof fetchBookingContact>>;
+
+			try {
+				contact = await fetchBookingContact(session.user);
+			} catch {
+				if (active) {
+					void savePendingBooking(savedBooking);
+					Alert.alert('Booking not sent yet', "We couldn't check your details. Check your connection, then open Messages again to send your request.");
+				}
+				return;
+			}
+
+			// Checked again after the wait: this screen may have been left, or its
+			// other copy may have sent the request.
+			if (!active || claimedBookingKeys.has(bookingKey)) {
+				return;
+			}
+
+			// No number yet. The add-phone screen asks for it, then comes back here
+			// with the saved request. The tabs ask too (hooks/useRequirePhoneNumber.ts),
+			// but not after signing in on the Profile tab.
+			if (!contact.hasPhone) {
+				await savePendingBooking(savedBooking);
+				router.replace('/add-phone');
+				return;
+			}
+
+			claimedBookingKeys.add(bookingKey);
+			void clearPendingBooking();
+			const bookingMessage = buildBookingRequestMessage(contact.name, parsedServices, parsedDates);
+
 			try {
 				const targetLocationId = await resolveAndPersistLocation();
 
@@ -1124,7 +1141,11 @@ const Book = () => {
 				void router.replace('/book');
 			}
 		})();
-	}, [bookingKey, customerName, customerNameReady, encodedBookingDates, encodedBookingServices, forceResetToAvailableLocation, hasResolvedSavedLocation, messageResult.conversationClosedById, refetch, resolveAndPersistLocation, userId]);
+
+		return () => {
+			active = false;
+		};
+	}, [bookingKey, encodedBookingDates, encodedBookingServices, forceResetToAvailableLocation, hasResolvedSavedLocation, isFocused, messageResult.conversationClosedById, refetch, resolveAndPersistLocation, session, userId]);
 
 	useEffect(() => {
 		if (!selectedConversationId) {
