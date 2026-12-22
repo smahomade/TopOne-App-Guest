@@ -4,10 +4,13 @@ import { useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
 import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold } from "@expo-google-fonts/dm-sans";
 import { PlayfairDisplay_500Medium, PlayfairDisplay_600SemiBold } from "@expo-google-fonts/playfair-display";
+import "@/lib/authLinks";
+import { useIsTutorialRunning } from "@/lib/tutorial";
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  const isTutorialRunning = useIsTutorialRunning();
 
   // The website's fonts: DM Sans for text, Playfair Display for headings.
   const [fontsLoaded, error] = useFonts({
@@ -33,11 +36,13 @@ export default function RootLayout() {
   
 
   return (
-      <Stack screenOptions={{ contentStyle: { backgroundColor: '#F4F1EC' } }}>
+      // Swiping back on an iPhone would leave the page the tutorial is on.
+      <Stack screenOptions={{ contentStyle: { backgroundColor: '#F4F1EC' }, gestureEnabled: !isTutorialRunning }}>
       <Stack.Screen name="index" options ={{ headerShown: false}} />
       <Stack.Screen name="(auth)" options ={{ headerShown: false}} />
       <Stack.Screen name="(tabs)" options ={{ headerShown: false}} />
       <Stack.Screen name="(extras)" options ={{ headerShown: false}} />
+      <Stack.Screen name="confirm" options ={{ headerShown: false}} />
     </Stack>
   );
 }

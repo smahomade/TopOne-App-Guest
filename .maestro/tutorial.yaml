@@ -1,0 +1,142 @@
+# The whole first-time tutorial, played by tapping what it points at. Starts
+# from its question on Home and stops at the card at the end. ios-check.yaml and
+# ipad-sideways.yaml both run this. Nothing is sent: the tutorial switches
+# "Continue booking" off.
+#
+# The bubble only appears once its button is lit and can be tapped, so each step
+# waits for the bubble's words first. The ring and hand never stop moving, so
+# waitForAnimationToEnd is kept short.
+appId: uk.co.topone.app
+name: First-time tutorial
+---
+- tapOn: "Yes, show me"
+
+# The salon: its card, its details, and back to Home
+- extendedWaitUntil:
+    visible: "This is your salon"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: t01-salon
+- tapOn:
+    id: "home-salon"
+- extendedWaitUntil:
+    visible: "You'll see the address.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: t02-salon-card
+- tapOn:
+    id: "current-salon"
+- extendedWaitUntil:
+    visible: "All about the salon|And when we're open"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: t03-salon-details
+# On a bigger screen it all fits, and the tutorial moves on by itself
+- repeat:
+    times: 4
+    while:
+      visible: "All about the salon"
+    commands:
+      - swipe:
+          start: "50%,66%"
+          end: "50%,42%"
+          duration: 300
+- extendedWaitUntil:
+    visible: "And when we're open"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: t04-opening-hours
+- tapOn: "Close"
+- extendedWaitUntil:
+    visible: "Back to Home"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: t05-back-home
+- tapOn: "Back"
+
+# The top offer. With no offers on, it points at the Services tab instead.
+- extendedWaitUntil:
+    visible: "Our top offer|Now for a booking"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: t06-top-offer
+- runFlow:
+    when:
+      visible: "Now for a booking"
+    commands:
+      - tapOn: "Services(, tab.*)?"
+- runFlow:
+    when:
+      visible: "Our top offer"
+    commands:
+      - tapOn:
+          id: "top-offer"
+      - extendedWaitUntil:
+          visible: "What you get"
+          timeout: 60000
+      - waitForAnimationToEnd:
+          timeout: 1500
+      - takeScreenshot: t07-offer
+      - tapOn: "Book (as a new client|this offer)"
+
+# A practice booking. Services with one price have nobody to choose.
+- extendedWaitUntil:
+    visible: "Here's your offer|Choose a service"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: t08-service
+- tapOn:
+    id: "tutorial-add"
+- extendedWaitUntil:
+    visible: "Choose who does it|Choose how many|Now pick a day"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "Choose who does it|Choose how many"
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 1500
+      - takeScreenshot: t09-choose
+      - tapOn:
+          id: "tutorial-choose"
+- extendedWaitUntil:
+    visible: "Now pick a day"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: t10-choose-dates
+- tapOn: "Choose dates"
+- extendedWaitUntil:
+    visible: "Pick a day"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: t11-day
+- tapOn:
+    id: "tutorial-day"
+- extendedWaitUntil:
+    visible: "Morning or afternoon\\?"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: t12-afternoon
+- tapOn: "Afternoon"
+- extendedWaitUntil:
+    visible: "This sends your booking"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: t13-finish
+- tapOn: "Finish"
+- extendedWaitUntil:
+    visible: "Sign up to book"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: t14-sign-up-to-book

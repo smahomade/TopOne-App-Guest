@@ -7,6 +7,7 @@ import FormField from '../../components/FormField'
 import CustomButton from '../../components/CustomButton'
 import InfoModal from '../../components/InfoModal'
 import GoogleSignInButton from '../../components/GoogleSignInButton'
+import GuestButton from '../../components/GuestButton'
 import HelpButton from '../../components/HelpButton'
 import TextLink from '../../components/TextLink'
 import { router } from 'expo-router'
@@ -130,7 +131,9 @@ const SignIn = () => {
             <TextLink label="Sign up" href="/sign-up" />
           </View>
 
-          <View className="pt-16 flex-row flex-wrap items-center justify-center" style={{ columnGap: 8 }}>
+          <GuestButton />
+
+          <View className="pt-10 flex-row flex-wrap items-center justify-center" style={{ columnGap: 8 }}>
             <Text className="text-lg text-muted font-pregular">
               Forgot Password?
             </Text>

@@ -3,7 +3,8 @@ import { View, Text, ActivityIndicator } from 'react-native'
 import * as Linking from 'expo-linking'
 import { router } from 'expo-router'
 import { supabase } from '../lib/supabase'
-import { extractTokens } from '../lib/authLinks'
+import { extractTokens, getOpenedLink } from '../lib/authLinks'
+import { hasPendingBooking } from '../lib/pendingBooking'
 import CustomButton from '../components/CustomButton'
 
 const DEAD_LINK_MESSAGE =
@@ -52,14 +53,15 @@ export default function Confirm() {
       })
 
       if (session) {
-        router.replace('/profile')
+        // A request put together before signing up is sent from Messages.
+        router.replace((await hasPendingBooking()) ? '/book' : '/home')
       } else {
         setFailureMessage(GENERIC_MESSAGE)
       }
     }
 
     // The link may have cold-started the app, or arrived while it was open.
-    void Linking.getInitialURL().then(handleConfirmation)
+    void getOpenedLink().then(handleConfirmation)
 
     const subscription = Linking.addEventListener('url', ({ url }) => {
       void handleConfirmation(url)

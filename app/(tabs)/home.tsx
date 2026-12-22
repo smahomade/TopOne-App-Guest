@@ -7,9 +7,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRealtimeQuery } from '@/hooks/useRealtimeQuery';
 import { fetchLocations, LOCATION_CONTENT_TABLES } from '@/lib/adminContent';
 import { isOfferOver, readOffer, type Offer } from '@/lib/offers';
+import { completeTutorialStep, setTutorialText, tutorialBlocksBack, tutorialRef, useTutorialStep } from '@/lib/tutorial';
 import { icons, images } from '../../constants';
 import { supabase } from '../../lib/supabase';
 import SalonLogo from '../../components/SalonLogo';
+import TutorialLayer from '../../components/TutorialLayer';
 
 type Banner = {
   created_at?: string | null;
@@ -35,9 +37,10 @@ type BannerCardProps = {
   index: number;
   isNewPromotion: boolean;
   onPress: () => void;
+  testID?: string;
 };
 
-const BannerCard = ({ banner, imageSource, index, isNewPromotion, onPress }: BannerCardProps) => {
+const BannerCard = ({ banner, imageSource, index, isNewPromotion, onPress, testID }: BannerCardProps) => {
   const entranceOpacity = useRef(new Animated.Value(0)).current;
   const entranceTranslateY = useRef(new Animated.Value(18)).current;
   const badgeScale = useRef(new Animated.Value(1)).current;
@@ -116,9 +119,10 @@ const BannerCard = ({ banner, imageSource, index, isNewPromotion, onPress }: Ban
       }}
     >
       <TouchableOpacity
+        testID={testID}
         activeOpacity={0.9}
         onPress={onPress}
-        className="mx-4 mb-4 overflow-hidden rounded-2xl"
+        className="overflow-hidden rounded-2xl"
         style={{ height: 180 }}
       >
         <Image source={imageSource} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
@@ -177,6 +181,8 @@ const Home = () => {
   const [savedLocationId, setSavedLocationId] = useState<string | null>(null);
   const [hasResolvedSavedLocation, setHasResolvedSavedLocation] = useState(false);
   const [resolvedBannerLocationId, setResolvedBannerLocationId] = useState<string | null>(null);
+  const tutorialStep = useTutorialStep();
+  const isTutorialRunning = tutorialStep !== null;
 
   const fallbackBanners: Banner[] = [
     {
@@ -342,6 +348,21 @@ const Home = () => {
   const isBannerLoading = !hasResolvedLocationContext || bannersLoading || resolvedBannerLocationId !== activeLocationId;
   const visibleBanners = isBannerLoading ? [] : banners;
   const selectedOffer = selectedBanner?.offer ?? null;
+  const firstOfferId = visibleBanners.find((banner) => banner.offer)?.id ?? null;
+
+  // With no offers on, the tutorial goes straight to the Services tab.
+  useEffect(() => {
+    if (tutorialStep === 'offer' && !isBannerLoading && !firstOfferId) {
+      completeTutorialStep('offer', 'servicesTab');
+    }
+  }, [firstOfferId, isBannerLoading, tutorialStep]);
+
+  // The offer's pop-up closes if the tutorial is skipped while it's open.
+  useEffect(() => {
+    if (!isTutorialRunning) {
+      setSelectedBanner(null);
+    }
+  }, [isTutorialRunning]);
 
   useFocusEffect(
     useCallback(() => {
@@ -414,7 +435,30 @@ const Home = () => {
   // Opens the Services page on the services this offer covers.
   const handleBookOffer = (offer: Offer) => {
     setSelectedBanner(null);
+    completeTutorialStep('bookOffer');
     router.push({ pathname: '/services', params: { offerId: offer.id, offerTap: String(Date.now()) } });
+  };
+
+  const handleOpenBanner = (item: Banner) => {
+    setSelectedBanner(item);
+
+    if (item.offer && !item.offer.newClientsOnly) {
+      setTutorialText('bookOffer', { text: 'Like it? Tap Book this offer.' });
+    }
+
+    completeTutorialStep('offer');
+  };
+
+  const handleOpenSalon = () => {
+    if (currentLocation) {
+      setTutorialText('salonCard', {
+        text: "You'll see the address, phone number and opening times.",
+        title: `Tap ${currentLocation.name}`,
+      });
+    }
+
+    completeTutorialStep('salon');
+    router.push('/(extras)/location');
   };
 
   const getBannerSource = (item: Banner, index: number): ImageSourcePropType => {
@@ -428,22 +472,28 @@ const Home = () => {
   return (
     <SafeAreaView className="flex-1 bg-cream" style={{ backgroundColor: '#F4F1EC' }}>
       <FlatList
+        ref={tutorialRef('homeScroll')}
         data={visibleBanners}
+        scrollEnabled={!isTutorialRunning}
         keyExtractor={(item) => item.id}
         className="bg-cream"
         style={{ backgroundColor: '#F4F1EC' }}
         contentContainerStyle={{ paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={bannersRefreshing} onRefresh={refetchBanners} tintColor="#1A1817" />}
+        refreshControl={<RefreshControl enabled={!isTutorialRunning} refreshing={bannersRefreshing} onRefresh={refetchBanners} tintColor="#1A1817" />}
         renderItem={({ item, index }) => (
-          <BannerCard
-            banner={item}
-            imageSource={getBannerSource(item, index)}
-            index={index}
-            isNewPromotion={item.id === newestPromotionId}
-            onPress={() => setSelectedBanner(item)}
-          />
+          // The tutorial measures this outer view: the card inside slides in
+          <View className="mx-4 mb-4" collapsable={false} ref={item.id === firstOfferId ? tutorialRef('offer') : undefined}>
+            <BannerCard
+              banner={item}
+              imageSource={getBannerSource(item, index)}
+              index={index}
+              isNewPromotion={item.id === newestPromotionId}
+              onPress={() => handleOpenBanner(item)}
+              testID={item.id === firstOfferId ? 'top-offer' : undefined}
+            />
+          </View>
         )}
-        ListHeaderComponent={() => (
+        ListHeaderComponent={
           <View className="px-4 pb-4 pt-6">
             <View className="mb-5 flex-row items-center justify-between">
               <View>
@@ -457,7 +507,9 @@ const Home = () => {
             </View>
 
             <TouchableOpacity
-              onPress={() => router.push('/(extras)/location')}
+              ref={tutorialRef('salon')}
+              testID="home-salon"
+              onPress={handleOpenSalon}
               className="mb-5 flex-row items-center self-start rounded-full bg-card px-4 py-2"
             >
               <Image
@@ -476,7 +528,7 @@ const Home = () => {
             </Text>
 
           </View>
-        )}
+        }
         ListEmptyComponent={() => (
           <View className="px-4 py-6">
             {isBannerLoading ? (
@@ -497,11 +549,20 @@ const Home = () => {
         animationType="fade"
         transparent
         visible={selectedBanner !== null}
-        onRequestClose={() => setSelectedBanner(null)}
+        onRequestClose={() => {
+          if (!tutorialBlocksBack()) {
+            setSelectedBanner(null);
+          }
+        }}
       >
         <View style={{ flex: 1, backgroundColor: 'rgba(26, 24, 23, 0.82)', justifyContent: 'center', padding: 20 }}>
           {/* Shrinks to fit a small phone; the text under the photo scrolls */}
-          <View className="overflow-hidden rounded-3xl border border-line bg-card" style={{ flexShrink: 1 }}>
+          <View
+            className="overflow-hidden rounded-3xl border border-line bg-card"
+            collapsable={false}
+            ref={tutorialRef('offerSheet')}
+            style={{ flexShrink: 1 }}
+          >
             {selectedBanner ? (
               <>
                 <Image
@@ -509,7 +570,11 @@ const Home = () => {
                   style={{ width: '100%', height: 220 }}
                   resizeMode="cover"
                 />
-                <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 24 }}>
+                <ScrollView
+                  ref={tutorialRef('offerScroll')}
+                  contentContainerStyle={{ padding: 20, paddingBottom: 24 }}
+                  scrollEnabled={!isTutorialRunning}
+                >
                   <Text className="font-display text-[26px] text-ink">{selectedBanner.title}</Text>
                   {selectedBanner.description ? (
                     <Text className="mt-2 font-psemibold text-sm text-muted">{selectedBanner.description}</Text>
@@ -520,6 +585,7 @@ const Home = () => {
 
                   {selectedOffer ? (
                     <Pressable
+                      ref={tutorialRef('bookOffer')}
                       onPress={() => handleBookOffer(selectedOffer)}
                       className="mt-6 items-center rounded-2xl bg-ink px-4 py-4"
                     >
@@ -538,6 +604,7 @@ const Home = () => {
               </>
             ) : null}
           </View>
+          <TutorialLayer name="offer" />
         </View>
       </Modal>
     </SafeAreaView>

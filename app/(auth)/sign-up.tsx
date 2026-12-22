@@ -8,11 +8,13 @@ import CustomButton from '../../components/CustomButton';
 import TextLink from '../../components/TextLink';
 import PrivacyLink from '../../components/PrivacyLink';
 import { router } from 'expo-router';
+import { hasPendingBooking } from '../../lib/pendingBooking';
 import { supabase } from '../../lib/supabase';
 import PasswordStrengthMeter from '../../components/PasswordStrengthMeter';
 import PhoneField, { isFullPhoneNumber } from '../../components/PhoneField';
 import InfoModal from '../../components/InfoModal';
 import GoogleSignInButton from '../../components/GoogleSignInButton';
+import GuestButton from '../../components/GuestButton';
 import HelpButton from '../../components/HelpButton';
 import SalonLogo from '../../components/SalonLogo';
 
@@ -107,7 +109,8 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
         Alert.alert('Profile setup failed', profileError.message);
       } else {
         Alert.alert('Signup successful', 'Welcome to Top One!');
-        router.push('/profile');
+        // A request put together before signing up is sent from Messages.
+        router.replace((await hasPendingBooking()) ? '/book' : '/home');
       }
     } else if (user && !session) {
       if (user.identities && user.identities.length === 0) {
@@ -230,6 +233,8 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
             </Text>
             <TextLink label="Sign in" href="/sign-in" sizeClassName="text-base" />
           </View>
+
+          <GuestButton />
 
           <PrivacyLink />
         </View>

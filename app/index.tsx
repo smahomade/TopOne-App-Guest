@@ -47,10 +47,11 @@ export default function Index() {
   // half-way through a Google sign-in) is asked for it when the app opens.
   useRequirePhoneNumber('push');
 
-  // Everyone goes straight to the service menu. Signing in is only asked for
-  // when the request is sent, and the request is kept while they do it.
+  // Everyone goes to Home, where the offers are and first-timers are asked if
+  // they'd like the tutorial. Signing in is only asked for when a request is
+  // sent, and the request is kept while they do it.
   const handleBooking = () => {
-    router.push('/services');
+    router.push('/home');
   };
 
   return (

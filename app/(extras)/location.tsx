@@ -8,7 +8,10 @@ import { useRealtimeQuery } from '@/hooks/useRealtimeQuery';
 import { fetchLocations, LOCATION_CONTENT_TABLES, type LocationCard } from '@/lib/adminContent';
 import { images } from '../../constants';
 import { router } from 'expo-router';
+import { completeTutorialStep, tutorialBlocksBack, tutorialRef, useTutorialStep } from '@/lib/tutorial';
 import SalonLogo from '../../components/SalonLogo';
+import TutorialLabel from '../../components/TutorialLabel';
+import TutorialLayer from '../../components/TutorialLayer';
 
 const SAVED_LOCATION_KEY = 'topone.currentLocationId';
 
@@ -21,6 +24,9 @@ const Location = () => {
   const detailsContainerHeight = useRef(0);
   const [currentLocationId, setCurrentLocationId] = useState<string | null>(null);
   const pulseAnimation = useRef(new Animated.Value(0)).current;
+  const tutorialStep = useTutorialStep();
+  const isTutorialRunning = tutorialStep !== null;
+  const hasTutorialLabels = tutorialStep === 'salonInfo' || tutorialStep === 'salonHours';
   const fallbackLocations: LocationCard[] = [
     {
       address: '31 the Quadrant, Surrey, TW9 1DN',
@@ -117,10 +123,25 @@ const Location = () => {
     setCanScrollDetails(false);
     setIsAtDetailsBottom(false);
     setSelectedLocation(location);
+    completeTutorialStep('salonCard');
   };
 
+  // The details close if the tutorial is skipped while they're open.
+  useEffect(() => {
+    if (!isTutorialRunning) {
+      setSelectedLocation(null);
+    }
+  }, [isTutorialRunning]);
+
   const evaluateDetailsScrollable = () => {
-    setCanScrollDetails(detailsContentHeight.current > detailsContainerHeight.current + 1);
+    const isTooTall = detailsContentHeight.current > detailsContainerHeight.current + 1;
+
+    setCanScrollDetails(isTooTall);
+
+    // All of it fits on a bigger screen, so there's nothing to slide up.
+    if (!isTooTall && detailsContentHeight.current > 0 && detailsContainerHeight.current > 0) {
+      completeTutorialStep('salonInfo');
+    }
   };
 
   const currentLocation = useMemo(
@@ -169,7 +190,8 @@ const Location = () => {
         className="bg-cream"
         style={{ backgroundColor: '#F4F1EC' }}
         contentContainerStyle={{ paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refetch} tintColor="#1A1817" />}
+        scrollEnabled={!isTutorialRunning}
+        refreshControl={<RefreshControl enabled={!isTutorialRunning} refreshing={refreshing} onRefresh={refetch} tintColor="#1A1817" />}
         renderItem={({ item }) => {
           const isActiveLocation = activeLocationId === item.id;
           const pulseScale = pulseAnimation.interpolate({
@@ -183,6 +205,8 @@ const Location = () => {
 
           return (
             <TouchableOpacity
+              ref={isActiveLocation ? tutorialRef('salonCard') : undefined}
+              testID={isActiveLocation ? 'current-salon' : undefined}
               activeOpacity={0.9}
               onPress={() => handleOpenLocationDetails(item)}
               className="mx-4 mb-4 overflow-hidden rounded-2xl bg-card"
@@ -222,11 +246,17 @@ const Location = () => {
             </TouchableOpacity>
           );
         }}
-        ListHeaderComponent={() => (
+        ListHeaderComponent={
           <View className="pt-4">
             <View className="flex-row items-center justify-between px-4 pb-4">
               <TouchableOpacity
-                onPress={() => router.back()}
+                ref={tutorialRef('backHome')}
+                accessibilityLabel="Back"
+                accessibilityRole="button"
+                onPress={() => {
+                  completeTutorialStep('backHome');
+                  router.back();
+                }}
                 hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               >
                 <Ionicons
@@ -253,7 +283,7 @@ const Location = () => {
               </Text>
             </View>
           </View>
-        )}
+        }
         ListEmptyComponent={() => (
           <View className="items-center px-4 py-10">
             {loading ? <ActivityIndicator size="small" color="#1A1817" /> : <Text className="font-pregular text-sm text-muted">No locations have been published yet.</Text>}
@@ -265,7 +295,11 @@ const Location = () => {
         animationType="fade"
         transparent
         visible={selectedLocation !== null}
-        onRequestClose={() => setSelectedLocation(null)}
+        onRequestClose={() => {
+          if (!tutorialBlocksBack()) {
+            setSelectedLocation(null);
+          }
+        }}
       >
         <View
           style={{
@@ -277,7 +311,12 @@ const Location = () => {
             paddingHorizontal: 20,
           }}
         >
-          <View className="overflow-hidden rounded-3xl border border-line bg-card" style={{ maxHeight: '100%' }}>
+          <View
+            className="overflow-hidden rounded-3xl border border-line bg-card"
+            collapsable={false}
+            ref={tutorialRef('salonSheet')}
+            style={{ maxHeight: '100%' }}
+          >
             {selectedLocation ? (
               <>
                 <Image
@@ -287,6 +326,7 @@ const Location = () => {
                 />
                 <View style={{ flexShrink: 1 }}>
                 <ScrollView
+                  ref={tutorialRef('salonScroll')}
                   style={{ flexShrink: 1 }}
                   contentContainerStyle={{ padding: 20, paddingBottom: canScrollDetails ? 40 : 20 }}
                   scrollEventThrottle={16}
@@ -302,39 +342,43 @@ const Location = () => {
                     const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
                     const atBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - 16;
                     setIsAtDetailsBottom(atBottom);
+
+                    if (atBottom) {
+                      completeTutorialStep('salonInfo');
+                    }
                   }}
                 >
                   <Text className="font-pregular text-sm text-ink">Location Details</Text>
                   <Text className="mt-2 font-display text-[28px] text-ink">{selectedLocation.name}</Text>
 
-                  <View className="mt-5 gap-3 pb-2">
-                    <View>
+                  <View className="mt-8 pb-2" style={{ rowGap: 22 }}>
+                    <TutorialLabel color="#12806F" icon="location-outline" isShown={hasTutorialLabels} label="Where we are">
                       <Text className="font-psemibold text-xs text-ink">Address</Text>
                       <Text className="mt-1 font-pregular text-sm text-muted">{selectedLocation.addressLine1}</Text>
                       {selectedLocation.addressLine2 ? <Text className="mt-1 font-pregular text-sm text-muted">{selectedLocation.addressLine2}</Text> : null}
                       {selectedLocation.postcode ? <Text className="mt-1 font-pregular text-sm text-muted">{selectedLocation.postcode}</Text> : null}
                       {selectedLocation.country ? <Text className="mt-1 font-pregular text-sm text-muted">{selectedLocation.country}</Text> : null}
-                    </View>
+                    </TutorialLabel>
 
                     {selectedLocation.phone ? (
-                      <View>
+                      <TutorialLabel color="#C2501F" delay={500} icon="call-outline" isShown={hasTutorialLabels} label="Call us">
                         <Text className="font-psemibold text-xs text-ink">Phone</Text>
                         <Text className="mt-1 font-pregular text-sm text-muted">{selectedLocation.phone}</Text>
-                      </View>
+                      </TutorialLabel>
                     ) : null}
 
                     {selectedLocation.email ? (
-                      <View>
+                      <TutorialLabel color="#1F66B0" delay={1000} icon="mail-outline" isShown={hasTutorialLabels} label="Email us" place="top">
                         <Text className="font-psemibold text-xs text-ink">Email</Text>
                         <Text className="mt-1 font-pregular text-sm text-muted">{selectedLocation.email}</Text>
-                      </View>
+                      </TutorialLabel>
                     ) : null}
 
                     {selectedLocation.openingHours ? (
-                      <View>
+                      <TutorialLabel color="#6A4BC4" icon="time-outline" isShown={tutorialStep === 'salonHours'} label="When we're open" place="top">
                         <Text className="font-psemibold text-xs text-ink">Opening Hours</Text>
                         <Text className="mt-1 font-pregular text-sm leading-6 text-muted">{selectedLocation.openingHours}</Text>
-                      </View>
+                      </TutorialLabel>
                     ) : null}
                   </View>
                 </ScrollView>
@@ -370,7 +414,11 @@ const Location = () => {
                 <View className="border-t border-line/60 px-5 py-4">
                   <View className="flex-row gap-3">
                     <Pressable
-                      onPress={() => setSelectedLocation(null)}
+                      ref={tutorialRef('salonClose')}
+                      onPress={() => {
+                        setSelectedLocation(null);
+                        completeTutorialStep('salonHours');
+                      }}
                       className={`${selectedLocation.id === activeLocationId ? 'flex-1 bg-ink' : 'flex-1 border border-line bg-cream'} items-center rounded-2xl px-4 py-4`}
                     >
                       <Text className={`font-psemibold text-sm ${selectedLocation.id === activeLocationId ? 'text-cream' : 'text-ink'}`}>Close</Text>
@@ -389,8 +437,11 @@ const Location = () => {
               </>
             ) : null}
           </View>
+          <TutorialLayer name="salonDetails" />
         </View>
       </Modal>
+
+      <TutorialLayer name="salonPage" />
     </SafeAreaView>
   );
 };

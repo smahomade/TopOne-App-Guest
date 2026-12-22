@@ -11,7 +11,7 @@ import HelpButton from '../../components/HelpButton';
 import PasswordStrengthMeter from '../../components/PasswordStrengthMeter';
 import { images } from '../../constants';
 import { supabase } from '../../lib/supabase';
-import { extractTokens } from '../../lib/authLinks';
+import { extractTokens, getOpenedLink } from '../../lib/authLinks';
 import SalonLogo from '../../components/SalonLogo';
 
 const rules = [
@@ -61,7 +61,7 @@ const ResetPassword = () => {
       }
     };
 
-    void Linking.getInitialURL().then(applyRecoverySession);
+    void getOpenedLink().then(applyRecoverySession);
 
     const subscription = Linking.addEventListener('url', ({ url }) => {
       void applyRecoverySession(url);
