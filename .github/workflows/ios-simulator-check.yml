@@ -208,12 +208,18 @@ jobs:
           ditto -x -k simulator-app.zip app
           echo "APP_PATH=$(ls -d app/*.app | head -1)" >> "$GITHUB_ENV"
 
+      # Of the models the Mac's newest iOS can run, the one that came out last
+      # (sorting by name doesn't work: "iPad mini 4" sorts after "iPad mini (A17 Pro)")
       - name: Pick the newest model
         env:
           PREFIX: ${{ matrix.ipad }}
         run: |
-          model="$(xcrun simctl list devicetypes --json \
-            | jq -r --arg p "$PREFIX" '.devicetypes[].name | select(startswith($p))' | sort | tail -1)"
+          runnable="$(xcrun simctl list runtimes --json | jq -c '
+            [.runtimes[] | select(.platform == "iOS" and .isAvailable)]
+            | sort_by(.version | split(".") | map(tonumber)) | last | [.supportedDeviceTypes[].name]')"
+          model="$(xcrun simctl list devicetypes --json | jq -r --arg p "$PREFIX" --argjson ok "$runnable" '
+            [.devicetypes[] | select((.name | startswith($p)) and (.name as $n | $ok | any(.[]; . == $n)))]
+            | sort_by(.minRuntimeVersion) | last | .name // empty')"
           if [ -z "$model" ]; then
             echo "::error::This Mac has no simulator whose name starts with $PREFIX"
             exit 1

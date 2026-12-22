@@ -169,17 +169,22 @@ salon,hairdresser,haircut,colour,balayage,blow dry,booking,appointment,richmond,
 
 ### Screenshots
 
-- **iPhone, 6.9-inch, 1320 × 2868** (required). The iPhone check on
-  GitHub already runs an iPhone 17 Pro Max, which is exactly this size. It can
-  take these once it signs in with the review account.
+- **iPhone, 6.9-inch, 1320 × 2868** (required). Six in
+  `graphics/appstore-screenshots/iphone-6.9/`, the same screens and captions
+  as the Google Play set, made from the iPhone 17 Pro Max pictures the iPhone
+  check on GitHub takes (exactly this size).
 - **iPad, 13-inch, 2064 × 2752** (required). The app supports iPad
-  (`ios.supportsTablet: true`), so Apple wants iPad screenshots too.
+  (`ios.supportsTablet: true`), so Apple wants iPad screenshots too. Six in
+  `graphics/appstore-screenshots/ipad-13/`, made from the check's 13-inch
+  iPad Pro pictures. iPadOS 26 draws a window-resize handle in the
+  bottom-right corner; it's painted over in these.
 
 **On iPad the app turns sideways.** `"orientation": "portrait"` only applies
 to iPhone. For iPad, Expo adds all four orientations, because App Store
 Connect rejects iPad apps without them. iPadOS also lets people resize the
-app's window. Apple reviewers often test on an iPad, so check every screen on
-an iPad simulator, upright and sideways, before submitting.
+app's window. Apple reviewers often test on an iPad, so the iPhone check on
+GitHub also runs the largest and smallest iPads, upright and sideways
+(`.maestro/ipad-sideways.yaml`).
 
 ### Age rating
 
@@ -224,7 +229,7 @@ Account deletion: Profile → Delete Account.
 
 - [ ] Create the review account and confirm its email.
 - [ ] Decide on the Google profile picture link (see [data-disclosure.md](data-disclosure.md)). The sign-up trigger still copies it into `profiles.avatar_url`, and 2 profiles have one.
-- [ ] Check every screen on an iPad, upright and sideways.
-- [ ] Make the feature graphic and take the screenshots.
+- [x] Check every screen on an iPad, upright and sideways. All load and fit on the 13-inch iPad Pro (22 December 2026).
+- [x] Make the feature graphic and take the screenshots.
 - [x] Check the App Store icon has no transparent areas. Every pixel of `assets/icon.png` is solid.
 - [ ] Sign in with Apple, if Google sign-in is turned on for iPhone (Apple guideline 4.8).
