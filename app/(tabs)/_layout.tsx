@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router'
 import { icons } from '../../constants';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import FirstTimeGuide from '@/components/FirstTimeGuide';
 import { useRequirePhoneNumber } from '@/hooks/useRequirePhoneNumber';
 
 // Height of the icon-and-label area, not counting the phone's own navigation
@@ -155,8 +156,8 @@ const TabsLayout = () => {
             />
         
         </Tabs>
-     
-        
+
+        <FirstTimeGuide />
     </>
   )
 }
