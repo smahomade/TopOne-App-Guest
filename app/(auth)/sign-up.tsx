@@ -13,6 +13,7 @@ import PasswordStrengthMeter from '../../components/PasswordStrengthMeter';
 import PhoneField, { isFullPhoneNumber } from '../../components/PhoneField';
 import InfoModal from '../../components/InfoModal';
 import GoogleSignInButton from '../../components/GoogleSignInButton';
+import HelpButton from '../../components/HelpButton';
 import SalonLogo from '../../components/SalonLogo';
 
 const rules = [
@@ -232,6 +233,8 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
 
           <PrivacyLink />
         </View>
+
+        <HelpButton topic="signUp" accountEmail={form.email} />
       </FormScrollView>
 
       <InfoModal

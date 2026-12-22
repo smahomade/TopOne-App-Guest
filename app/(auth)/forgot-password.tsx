@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import FormScrollView from '../../components/FormScrollView';
 import FormField from '../../components/FormField';
 import CustomButton from '../../components/CustomButton';
+import HelpButton from '../../components/HelpButton';
 import TextLink from '../../components/TextLink';
 import { images } from '../../constants';
 import { supabase } from '../../lib/supabase';
@@ -108,6 +109,8 @@ const ForgotPassword = () => {
             If there's an account for this email, we'll send it a link to reset your password. If it doesn't arrive within a few minutes, check your spam folder.
           </Text>
         </View>
+
+        <HelpButton topic="password" accountEmail={email} />
       </FormScrollView>
     </SafeAreaView>
   );

@@ -7,6 +7,7 @@ import FormField from '../../components/FormField'
 import CustomButton from '../../components/CustomButton'
 import InfoModal from '../../components/InfoModal'
 import GoogleSignInButton from '../../components/GoogleSignInButton'
+import HelpButton from '../../components/HelpButton'
 import TextLink from '../../components/TextLink'
 import { router } from 'expo-router'
 import { supabase } from '../../lib/supabase'
@@ -136,6 +137,8 @@ const SignIn = () => {
             <TextLink label="Click Here" href="/forgot-password" />
           </View>
         </View>
+
+        <HelpButton topic="signIn" accountEmail={form.email} />
       </FormScrollView>
 
       <InfoModal
