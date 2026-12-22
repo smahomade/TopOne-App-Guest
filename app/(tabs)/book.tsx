@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import CustomButton from '@/components/CustomButton';
 import { useRealtimeQuery } from '@/hooks/useRealtimeQuery';
 import { fetchLocations } from '@/lib/adminContent';
+import { formatMoney } from '@/lib/offers';
 import { clearPendingBooking, savePendingBooking, takePendingBooking } from '@/lib/pendingBooking';
 import { supabase } from '@/lib/supabase';
 
@@ -42,6 +43,8 @@ type BookingSection = {
 };
 
 type BookingSelection = {
+	// The offer the price includes, like "50% off (new client)"
+	offer?: string;
 	price: number;
 	role: string;
 	service: string;
@@ -445,12 +448,17 @@ function buildBookingRequestMessage(customerName: string, services: BookingSelec
 	const peoplePerLine = new Map<string, number>();
 
 	for (const service of services) {
-		const line = `${service.service} (${service.role})`;
+		// The price only goes in with an offer, so the salon can see what the
+		// customer was shown: "Eyebrow tint (Beautician) – 50% off (new client), £6.50".
+		const offer = service.offer
+			? ` – ${[service.offer, service.price > 0 ? formatMoney(service.price) : null].filter(Boolean).join(', ')}`
+			: '';
+		const line = `${service.service} (${service.role})${offer}`;
 		peoplePerLine.set(line, (peoplePerLine.get(line) ?? 0) + 1);
 	}
 
 	const summary = [...peoplePerLine]
-		.map(([line, people]) => (people > 1 ? `${people} × ${line}` : line))
+		.map(([line, people]) => (people > 1 ? `${people} × ${line}${/£[\d.,]+$/.test(line) ? ' each' : ''}` : line))
 		.join('\n');
 	const preferredDatesSummary = preferredDates.map(formatPreferredDateLabel).join('\n');
 

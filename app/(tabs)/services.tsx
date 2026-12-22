@@ -1,6 +1,6 @@
 import { ActivityIndicator, Image, Modal, RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { router, useFocusEffect } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useRealtimeQuery } from '@/hooks/useRealtimeQuery';
@@ -12,8 +12,10 @@ import {
   type GroupedService,
   type ServiceRole,
 } from '@/lib/adminContent';
-import { images } from '../../constants';
+import { fetchOffers, findOffer, formatMoney, getOfferPrice, type Offer } from '@/lib/offers';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import CategoryStrip from '../../components/CategoryStrip';
+import NewClientSwitch from '../../components/NewClientSwitch';
 import SalonLogo from '../../components/SalonLogo';
 
 const SAVED_LOCATION_KEY = 'topone.currentLocationId';
@@ -106,18 +108,13 @@ function formatServiceDuration(duration: number | null) {
   return `${minutes} min`;
 }
 
-// £1,400 rather than £1400.
-function formatMoney(amount: number) {
-  return `£${String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
-}
-
 // A price of 0 means the salon didn't enter one: the website's "Price on consultation".
 function formatPrice(price: number) {
   return price > 0 ? formatMoney(price) : 'Price on consultation';
 }
 
-function formatPriceRange(roles: ServiceRole[]) {
-  const prices = roles.map((roleItem) => roleItem.price).filter((price) => price > 0);
+function formatPriceRange(allPrices: number[]) {
+  const prices = allPrices.filter((price) => price > 0);
 
   if (prices.length === 0) {
     return 'Price on consultation';
@@ -172,6 +169,45 @@ function getChoiceTitle(roles: ServiceRole[]) {
   return 'Choose an option';
 }
 
+// What a service costs with the offers on it. The label shows even before "I'm
+// new to TopOne" is on, so people know the offer is there.
+function getServicePricing(offers: Offer[], mainCategory: string, group: GroupedService, isNewClient: boolean) {
+  const roles = group.roles.map((roleItem) => {
+    const item = { mainCategory, role: roleItem.role, service: group.service, serviceCategory: group.serviceCategory };
+    const offer = findOffer(offers, item, isNewClient);
+
+    return {
+      ...roleItem,
+      offer,
+      offerIfNew: findOffer(offers, item, true),
+      offerPrice: getOfferPrice(roleItem.price, offer),
+    };
+  });
+  const priced = roles.filter((roleItem) => roleItem.price > 0);
+  const covered = priced.filter((roleItem) => roleItem.offerIfNew);
+  const isApplied = covered.length > 0 && covered.every((roleItem) => roleItem.offer);
+  let label: string | null = null;
+
+  if (covered.length > 0) {
+    const percents = covered.map((roleItem) => roleItem.offerIfNew?.discountPercent ?? 0);
+    const highest = Math.max(...percents);
+    const amount = highest === Math.min(...percents) ? `${highest}% off` : `Up to ${highest}% off`;
+    // "50% off with Creative Director (Cayom)" when it isn't every option
+    const options = covered.map((roleItem) => roleItem.role).join(' or ');
+    const scope = covered.length === roles.length ? '' : isSessionOption(options) ? ` ${options}` : ` with ${options}`;
+
+    label = `${isApplied ? '' : 'New clients: '}${amount}${scope}`;
+  }
+
+  return {
+    label,
+    priceRange: formatPriceRange(roles.map((roleItem) => roleItem.offerPrice)),
+    roles,
+    // The usual price, crossed out, once every option is on offer
+    usualPriceRange: isApplied && covered.length === priced.length ? formatPriceRange(roles.map((roleItem) => roleItem.price)) : null,
+  };
+}
+
 const TIME_OPTIONS = ['Morning', 'Afternoon', 'Evening'];
 
 // How many people one request can book the same service for.
@@ -179,6 +215,8 @@ const MAX_QUANTITY = 10;
 
 type BookingSelection = {
   id: string;
+  mainCategory: string;
+  // The usual price. Offers come off when it's shown, so they follow the switch.
   price: number;
   quantity: number;
   role: string;
@@ -198,6 +236,9 @@ const Services = () => {
   const [hasResolvedSavedLocation, setHasResolvedSavedLocation] = useState<boolean>(false);
   const [bookingSelections, setBookingSelections] = useState<BookingSelection[]>([]);
   const [showEditModal, setShowEditModal] = useState<boolean>(false);
+  const [isNewClient, setIsNewClient] = useState<boolean>(false);
+  const { offerId, offerTap } = useLocalSearchParams<{ offerId?: string; offerTap?: string }>();
+  const handledOfferTapRef = useRef<string | null>(null);
   const { data: locationResult } = useRealtimeQuery({
     fetcher: fetchLocations,
     initialData: {
@@ -259,6 +300,15 @@ const Services = () => {
     tables: SERVICES_CONTENT_TABLES,
   });
 
+  const fetchBranchOffers = useCallback(() => fetchOffers(activeLocationId), [activeLocationId]);
+  const { data: offers } = useRealtimeQuery<Offer[]>({
+    fetcher: fetchBranchOffers,
+    initialData: [],
+    enabled: locations.length > 0 && hasResolvedSavedLocation,
+    reloadKey: activeLocationId ?? 'no-location',
+    tables: ['banners'],
+  });
+
   const servicesData = servicesResult.data;
   const categoryNames = useMemo(() => Object.keys(servicesData), [servicesData]);
   const selectedServices = selectedCategory ? servicesData[selectedCategory] ?? [] : [];
@@ -311,11 +361,55 @@ const Services = () => {
     }
   }, [categoryNames, selectedCategory]);
 
+  // Sent here by an offer on the Home page: open the services it covers. Each
+  // tap is handled once, so it doesn't undo a type picked afterwards.
+  useEffect(() => {
+    if (!offerTap || handledOfferTapRef.current === offerTap || categoryNames.length === 0) {
+      return;
+    }
+
+    const tappedOffer = offers.find((offer) => offer.id === offerId);
+
+    if (!tappedOffer) {
+      return;
+    }
+
+    handledOfferTapRef.current = offerTap;
+
+    const category = categoryNames.find((name) => tappedOffer.targets.some((target) => target.mainCategory === name));
+
+    if (category) {
+      setSelectedCategory(category);
+    }
+
+    // The button they tapped says "Book as a new client".
+    if (tappedOffer.newClientsOnly) {
+      setIsNewClient(true);
+    }
+  }, [categoryNames, offerId, offerTap, offers]);
+
   const selectionByService = useMemo(
     () => new Map(bookingSelections.map((selection) => [getServiceKey(selection.serviceCategory, selection.service), selection])),
     [bookingSelections]
   );
-  const bookingTotal = bookingSelections.reduce((total, selection) => total + selection.price * selection.quantity, 0);
+  const pricedSelections = bookingSelections.map((selection) => {
+    const offer = findOffer(offers, selection, isNewClient);
+
+    return { ...selection, offer, offerPrice: getOfferPrice(selection.price, offer) };
+  });
+  const bookingTotal = pricedSelections.reduce((total, selection) => total + selection.offerPrice * selection.quantity, 0);
+  const bookingSaving = pricedSelections.reduce(
+    (saving, selection) => saving + (selection.price - selection.offerPrice) * selection.quantity,
+    0
+  );
+  const categoryHasNewClientOffer = offers.some(
+    (offer) =>
+      offer.newClientsOnly && offer.targets.some((target) => !target.mainCategory || target.mainCategory === selectedCategory)
+  );
+  const bookingHasNewClientOffer = bookingSelections.some((selection) => findOffer(offers, selection, true)?.newClientsOnly);
+  const selectedServicePricing = selectedService
+    ? getServicePricing(offers, selectedCategory, selectedService, isNewClient)
+    : null;
   const bookingCount = bookingSelections.reduce((count, selection) => count + selection.quantity, 0);
 
   // The pop-up has nothing to edit once the last service is taken off.
@@ -339,6 +433,7 @@ const Services = () => {
         ...currentSelections.filter((selection) => selection !== earlierPick),
         {
           id: `${serviceKey}::${roleItem.role}::${Date.now()}`,
+          mainCategory: selectedCategory,
           price: roleItem.price,
           quantity: earlierPick?.quantity ?? 1,
           role: roleItem.role,
@@ -445,9 +540,12 @@ const Services = () => {
         // One entry per person, so a service booked for two is listed twice
         // and Messages writes it as "2 × …" in the request.
         bookingServices: JSON.stringify(
-          bookingSelections.flatMap((selection) =>
+          pricedSelections.flatMap((selection) =>
             Array.from({ length: selection.quantity }, () => ({
-              price: selection.price,
+              offer: selection.offer
+                ? `${selection.offer.discountPercent}% off${selection.offer.newClientsOnly ? ' (new client)' : ''}`
+                : undefined,
+              price: selection.offerPrice,
               role: selection.role,
               service: selection.service,
               serviceCategory: selection.serviceCategory,
@@ -501,32 +599,13 @@ const Services = () => {
             </Text>
           ) : null}
 
-          {/* One row that scrolls sideways: wrapped onto four rows, the nine
-              types filled half of a small phone's screen. It runs to the
-              screen edges so the cut-off button shows there's more. */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={{ marginHorizontal: -16, marginBottom: 20 }}
-            contentContainerStyle={{ columnGap: 8, paddingHorizontal: 16 }}
-          >
-            {categoryNames.map((category) => {
-              const isSelected = selectedCategory === category;
+          <CategoryStrip categories={categoryNames} onSelect={setSelectedCategory} selected={selectedCategory} />
 
-              return (
-                <TouchableOpacity
-                  key={category}
-                  activeOpacity={0.82}
-                  className={`rounded-full border px-4 py-2.5 ${isSelected ? 'border-ink bg-ink' : 'border-line bg-card'}`}
-                  onPress={() => setSelectedCategory(category)}
-                >
-                  <Text className={`font-psemibold text-sm ${isSelected ? 'text-cream' : 'text-ink'}`}>
-                    {category}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+          {categoryHasNewClientOffer ? (
+            <View className="mb-5">
+              <NewClientSwitch isNewClient={isNewClient} onChange={setIsNewClient} />
+            </View>
+          ) : null}
 
           <Text className="mb-4 font-display text-[22px] text-ink">Available Services</Text>
         </View>
@@ -534,10 +613,10 @@ const Services = () => {
         <View className="px-4">
           {selectedServices.map((group, index) => {
             const duration = formatServiceDuration(group.duration);
-            const priceRange = formatPriceRange(group.roles);
+            const pricing = getServicePricing(offers, selectedCategory, group, isNewClient);
             const addedSelection = selectionByService.get(getServiceKey(group.serviceCategory, group.service));
             const addedRole = addedSelection?.role;
-            const details = [priceRange, duration].filter(Boolean).join(' · ');
+            const addedOffer = pricing.roles.find((roleItem) => roleItem.role === addedRole)?.offer;
             // A heading starts each section (Ladies, Gents, Face, Arms…), like
             // the tables on the salon's price list.
             const sectionLabel = getCategoryLabel(group.serviceCategory);
@@ -558,13 +637,25 @@ const Services = () => {
                     {name.detail ? (
                       <Text className="mt-0.5 font-pregular text-xs leading-5 text-muted">{name.detail}</Text>
                     ) : null}
-                    {details ? (
-                      <Text className="mt-1 font-pregular text-sm text-muted">{details}</Text>
-                    ) : null}
+                    <Text className="mt-1 font-pregular text-sm text-muted">
+                      {pricing.usualPriceRange ? (
+                        <>
+                          <Text style={{ textDecorationLine: 'line-through' }}>{pricing.usualPriceRange}</Text>
+                          {'  '}
+                          <Text className="font-psemibold text-ink">{pricing.priceRange}</Text>
+                        </>
+                      ) : (
+                        pricing.priceRange
+                      )}
+                      {duration ? ` · ${duration}` : ''}
+                    </Text>
                     {addedRole && group.roles.length > 1 ? (
                       <Text className="mt-1 font-pregular text-xs text-ink">
                         {isSessionOption(addedRole) ? addedRole : `With ${addedRole}`}
+                        {addedOffer ? <Text className="font-psemibold"> · {addedOffer.discountPercent}% off</Text> : null}
                       </Text>
+                    ) : pricing.label ? (
+                      <Text className="mt-1 font-psemibold text-xs text-ink">{pricing.label}</Text>
                     ) : null}
                   </View>
                   <TouchableOpacity
@@ -628,7 +719,7 @@ const Services = () => {
               ) : null}
               <View className="mb-4" />
 
-              {selectedService?.roles.map((roleItem, index) => {
+              {selectedService && selectedServicePricing?.roles.map((roleItem, index) => {
                 const isChosen =
                   selectionByService.get(getServiceKey(selectedService.serviceCategory, selectedService.service))?.role === roleItem.role;
 
@@ -637,7 +728,22 @@ const Services = () => {
                     <View className="flex-row items-center justify-between" style={{ columnGap: 12 }}>
                       <View className="flex-1">
                         <Text className="font-psemibold text-base text-ink">{roleItem.role}</Text>
-                        <Text className="mt-1 font-pregular text-sm text-muted">{formatPrice(roleItem.price)}</Text>
+                        <Text className="mt-1 font-pregular text-sm text-muted">
+                          {roleItem.offer && roleItem.price > 0 ? (
+                            <>
+                              <Text style={{ textDecorationLine: 'line-through' }}>{formatMoney(roleItem.price)}</Text>
+                              {'  '}
+                              <Text className="font-psemibold text-ink">{formatMoney(roleItem.offerPrice)}</Text>
+                            </>
+                          ) : (
+                            formatPrice(roleItem.price)
+                          )}
+                        </Text>
+                        {roleItem.offerIfNew && !roleItem.offer && roleItem.price > 0 ? (
+                          <Text className="mt-0.5 font-psemibold text-xs text-ink">
+                            {formatMoney(getOfferPrice(roleItem.price, roleItem.offerIfNew))} for new clients
+                          </Text>
+                        ) : null}
                       </View>
 
                       <TouchableOpacity
@@ -865,8 +971,14 @@ const Services = () => {
                 You'll pick dates next. The salon replies in Messages to confirm a time.
               </Text>
 
+              {bookingHasNewClientOffer ? (
+                <View className="mt-4">
+                  <NewClientSwitch isNewClient={isNewClient} onChange={setIsNewClient} />
+                </View>
+              ) : null}
+
               <View className="mt-5" style={{ rowGap: 12 }}>
-                {bookingSelections.map((selection) => (
+                {pricedSelections.map((selection) => (
                   <View key={selection.id} className="rounded-xl border border-line bg-cream px-4 py-3">
                     {/* The name gets the full width; the details and − / +
                         share the line under it, so nothing wraps into a
@@ -877,7 +989,16 @@ const Services = () => {
                     </Text>
                     <View className="mt-2 flex-row items-center justify-between" style={{ columnGap: 12 }}>
                       <Text className="flex-1 font-psemibold text-sm text-ink">
-                        {selection.quantity > 1 && selection.price > 0 ? `${formatPrice(selection.price)} each` : formatPrice(selection.price)}
+                        {selection.offer && selection.price > 0 ? (
+                          <>
+                            <Text className="font-pregular text-muted" style={{ textDecorationLine: 'line-through' }}>
+                              {formatMoney(selection.price)}
+                            </Text>
+                            {'  '}
+                          </>
+                        ) : null}
+                        {formatPrice(selection.offerPrice)}
+                        {selection.quantity > 1 && selection.price > 0 ? ' each' : ''}
                       </Text>
 
                       <View className="flex-row items-center" style={{ columnGap: 10 }}>
@@ -910,9 +1031,17 @@ const Services = () => {
               </Text>
 
               {bookingTotal > 0 ? (
-                <View className="mt-4 flex-row items-center justify-between border-t border-line pt-4">
-                  <Text className="font-psemibold text-sm text-ink">Total</Text>
-                  <Text className="font-psemibold text-sm text-ink">{formatMoney(bookingTotal)}</Text>
+                <View className="mt-4 border-t border-line pt-4" style={{ rowGap: 6 }}>
+                  {bookingSaving > 0 ? (
+                    <View className="flex-row items-center justify-between">
+                      <Text className="font-pregular text-sm text-muted">Offer</Text>
+                      <Text className="font-pregular text-sm text-muted">−{formatMoney(bookingSaving)}</Text>
+                    </View>
+                  ) : null}
+                  <View className="flex-row items-center justify-between">
+                    <Text className="font-psemibold text-sm text-ink">Total</Text>
+                    <Text className="font-psemibold text-sm text-ink">{formatMoney(bookingTotal)}</Text>
+                  </View>
                 </View>
               ) : null}
 

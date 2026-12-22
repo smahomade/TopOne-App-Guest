@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useRealtimeQuery } from '@/hooks/useRealtimeQuery';
 import { fetchLocations, LOCATION_CONTENT_TABLES } from '@/lib/adminContent';
+import { isOfferOver, readOffer, type Offer } from '@/lib/offers';
 import { icons, images } from '../../constants';
 import { supabase } from '../../lib/supabase';
 import SalonLogo from '../../components/SalonLogo';
@@ -17,6 +18,8 @@ type Banner = {
   image_url: string | null;
   long_description: string;
   location_id?: string | null;
+  // The discount it gives on the Services page, if it has one
+  offer?: Offer | null;
   sort_order: number;
   text_align: 'left' | 'right';
   title: string;
@@ -153,13 +156,14 @@ const BannerCard = ({ banner, imageSource, index, isNewPromotion, onPress }: Ban
           >
             {banner.title}
           </Text>
-          <Text
-            className="mt-0.5 font-pregular text-sm text-[#E8E2DA]"
-            style={{ textAlign: banner.text_align }}
-          >
-            {banner.description}
-          </Text>
-          <Text className="mt-2 font-psemibold text-xs uppercase tracking-widest text-white underline">Tap for more details</Text>
+          {banner.description ? (
+            <Text
+              className="mt-0.5 font-pregular text-sm text-[#E8E2DA]"
+              style={{ textAlign: banner.text_align }}
+            >
+              {banner.description}
+            </Text>
+          ) : null}
         </View>
       </TouchableOpacity>
     </Animated.View>
@@ -253,7 +257,7 @@ const Home = () => {
   const fetchBranchBanners = useCallback(async () => {
     let query = supabase
       .from('banners')
-      .select('id, title, description, long_description, image_url, sort_order, text_align, location_id, created_at')
+      .select('*')
       .order('sort_order', { ascending: true });
 
     if (activeLocationId) {
@@ -266,13 +270,15 @@ const Home = () => {
       throw error;
     }
 
-    const mappedBanners = ((data as Banner[] | null) ?? []).map((banner, index) => ({
-      ...banner,
+    const rows = ((data as (Banner & Record<string, unknown>)[] | null) ?? []).filter((row) => !isOfferOver(row.ends_on));
+    const mappedBanners = rows.map((banner, index): Banner => ({
       created_at: banner.created_at ?? null,
       description: banner.description ?? '',
+      id: banner.id,
       image_url: banner.image_url ?? null,
       location_id: banner.location_id ?? null,
-      long_description: banner.long_description ?? banner.description ?? '',
+      long_description: banner.long_description ?? '',
+      offer: readOffer(banner),
       sort_order: banner.sort_order ?? index + 1,
       text_align: banner.text_align ?? 'left',
       title: banner.title ?? 'Banner',
@@ -335,6 +341,7 @@ const Home = () => {
   }, [banners]);
   const isBannerLoading = !hasResolvedLocationContext || bannersLoading || resolvedBannerLocationId !== activeLocationId;
   const visibleBanners = isBannerLoading ? [] : banners;
+  const selectedOffer = selectedBanner?.offer ?? null;
 
   useFocusEffect(
     useCallback(() => {
@@ -403,6 +410,12 @@ const Home = () => {
       subscription.unsubscribe();
     };
   }, []);
+
+  // Opens the Services page on the services this offer covers.
+  const handleBookOffer = (offer: Offer) => {
+    setSelectedBanner(null);
+    router.push({ pathname: '/services', params: { offerId: offer.id, offerTap: String(Date.now()) } });
+  };
 
   const getBannerSource = (item: Banner, index: number): ImageSourcePropType => {
     if (item.image_url) {
@@ -487,7 +500,8 @@ const Home = () => {
         onRequestClose={() => setSelectedBanner(null)}
       >
         <View style={{ flex: 1, backgroundColor: 'rgba(26, 24, 23, 0.82)', justifyContent: 'center', padding: 20 }}>
-          <View className="overflow-hidden rounded-3xl border border-line bg-card">
+          {/* Shrinks to fit a small phone; the text under the photo scrolls */}
+          <View className="overflow-hidden rounded-3xl border border-line bg-card" style={{ flexShrink: 1 }}>
             {selectedBanner ? (
               <>
                 <Image
@@ -496,16 +510,29 @@ const Home = () => {
                   resizeMode="cover"
                 />
                 <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 24 }}>
-                  <Text className="font-pregular text-sm text-ink">Banner Details</Text>
-                  <Text className="mt-2 font-display text-[26px] text-ink">{selectedBanner.title}</Text>
-                  <Text className="mt-3 font-psemibold text-sm text-muted">{selectedBanner.description}</Text>
-                  <Text className="mt-4 font-pregular text-sm leading-6 text-muted">{selectedBanner.long_description}</Text>
+                  <Text className="font-display text-[26px] text-ink">{selectedBanner.title}</Text>
+                  {selectedBanner.description ? (
+                    <Text className="mt-2 font-psemibold text-sm text-muted">{selectedBanner.description}</Text>
+                  ) : null}
+                  {selectedBanner.long_description ? (
+                    <Text className="mt-3 font-pregular text-sm leading-6 text-muted">{selectedBanner.long_description}</Text>
+                  ) : null}
 
+                  {selectedOffer ? (
+                    <Pressable
+                      onPress={() => handleBookOffer(selectedOffer)}
+                      className="mt-6 items-center rounded-2xl bg-ink px-4 py-4"
+                    >
+                      <Text className="font-psemibold text-sm text-cream">
+                        {selectedOffer.newClientsOnly ? 'Book as a new client' : 'Book this offer'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     onPress={() => setSelectedBanner(null)}
-                    className="mt-6 items-center rounded-2xl bg-ink px-4 py-4"
+                    className={`items-center rounded-2xl px-4 py-4 ${selectedOffer ? 'mt-2 border border-line' : 'mt-6 bg-ink'}`}
                   >
-                    <Text className="font-psemibold text-sm text-cream">Close</Text>
+                    <Text className={`font-psemibold text-sm ${selectedOffer ? 'text-muted' : 'text-cream'}`}>Close</Text>
                   </Pressable>
                 </ScrollView>
               </>

@@ -22,8 +22,20 @@ name: iPhone signed-out check
     timeout: 60000
 - takeScreenshot: 01-start
 
-# Services, prices and the booking bar (loaded from the database)
+# The first-time guide, which shows once and covers the page until it's closed
 - tapOn: "Book Appointment"
+- extendedWaitUntil:
+    visible: "Choose your services"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 01b-guide
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "Pick your dates"
+    timeout: 30000
+- tapOn: "Skip"
+
+# Services, prices and the booking bar (loaded from the database)
 - extendedWaitUntil:
     visible: "Available Services"
     timeout: 90000

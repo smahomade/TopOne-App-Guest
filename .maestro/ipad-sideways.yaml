@@ -18,8 +18,16 @@ name: iPad sideways check
 - waitForAnimationToEnd
 - takeScreenshot: 01-start
 
-# Services, the stylist pop-up, the booking bar and the dates pop-up
+# The first-time guide, which covers the page until it's closed
 - tapOn: "Book Appointment"
+- extendedWaitUntil:
+    visible: "Choose your services"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 01b-guide
+- tapOn: "Skip"
+
+# Services, the stylist pop-up, the booking bar and the dates pop-up
 - extendedWaitUntil:
     visible: "Available Services"
     timeout: 90000
