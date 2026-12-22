@@ -196,6 +196,17 @@ name: iPhone signed-out check
                   - takeScreenshot: 11-forgot-password-tap-worked
                   - tapOn: "OK"
 
+            # The Help button starts an email to the salon. A simulator has no
+            # email app, so this shows the salon's contact details instead.
+            - tapOn:
+                text: "Get help with your password"
+                optional: true
+            - extendedWaitUntil:
+                visible: "Contact the salon"
+                timeout: 10000
+                optional: true
+            - takeScreenshot: 11-help-no-email-app
+
 # The other tabs. Tab buttons read like "Home, tab, 1 of 5" to VoiceOver.
 - launchApp
 - extendedWaitUntil:

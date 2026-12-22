@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 
 import FormField from '../../components/FormField';
 import CustomButton from '../../components/CustomButton';
+import HelpButton from '../../components/HelpButton';
 import PasswordStrengthMeter from '../../components/PasswordStrengthMeter';
 import { images } from '../../constants';
 import { supabase } from '../../lib/supabase';
@@ -180,6 +181,8 @@ const ResetPassword = () => {
             If this screen says the recovery link is required, open it directly from the password reset email again.
           </Text>
         </View>
+
+        <HelpButton topic="password" />
       </FormScrollView>
     </SafeAreaView>
   );
