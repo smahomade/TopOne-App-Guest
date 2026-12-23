@@ -1,0 +1,98 @@
+# Changing a surname that the phone would like to correct, not being able to save
+# a blank name, and deleting the account.
+appId: uk.co.topone.app
+name: Changing details and deleting the account
+---
+- runFlow:
+    file: ../steps/start-signed-in.yaml
+    env:
+      EMAIL: cara@example.com
+
+- tapOn: "Profile(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Your Account"
+    timeout: 30000
+- takeScreenshot: 5-01-profile
+- tapOn: "Hill"
+- eraseText: 10
+- inputText: "Hillson"
+- takeScreenshot: 5-02-keyboard
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Update"
+    centerElement: true
+- tapOn: "Update"
+- extendedWaitUntil:
+    visible: "Profile updated"
+    timeout: 15000
+- takeScreenshot: 5-03-updated
+- tapOn: "Got it"
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: |
+        {"table": "profiles", "of": "cara@example.com", "count": 1,
+         "where": {"first_name": "Cara", "last_name": "Hillson", "phone_number": "+447700900301"}}
+
+# A blank name isn't saved
+- scrollUntilVisible:
+    element: "Cara"
+    direction: UP
+- tapOn: "Cara"
+- eraseText: 10
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Update"
+    centerElement: true
+- tapOn: "Update"
+- extendedWaitUntil:
+    visible: "Enter your first name."
+    timeout: 10000
+- takeScreenshot: 5-04-blank-name
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: |
+        {"table": "profiles", "of": "cara@example.com", "count": 1, "settle": 1500,
+         "where": {"first_name": "Cara", "last_name": "Hillson"}}
+
+- scrollUntilVisible:
+    element: "Delete Account"
+- tapOn: "Delete Account"
+- extendedWaitUntil:
+    visible: "Delete your account\\?"
+    timeout: 10000
+- tapOn: "Keep my account"
+- extendedWaitUntil:
+    notVisible: "Delete your account\\?"
+    timeout: 10000
+- tapOn: "Delete Account"
+- extendedWaitUntil:
+    visible: "Delete your account\\?"
+    timeout: 10000
+- tapOn: "Delete"
+- inputText: "Delete"
+- takeScreenshot: 5-05-delete-typed
+- tapOn: "Delete my account"
+- extendedWaitUntil:
+    visible: "Book Appointment"
+    timeout: 30000
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"of": "cara@example.com", "exists": false}'
+
+# The deleted account can't sign in
+- tapOn: "Sign in"
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: cara@example.com
+- extendedWaitUntil:
+    visible: "Login failed"
+    timeout: 30000
+- takeScreenshot: 5-06-no-longer-signs-in
+- tapOn: "Got it"

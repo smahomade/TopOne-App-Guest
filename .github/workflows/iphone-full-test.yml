@@ -1,0 +1,163 @@
+name: iPhone full test
+
+# Goes through the whole app on a simulated iPhone the way people use it,
+# signed in: booking, chatting, making and deleting an account, offers, photos,
+# and losing the internet. The steps are in .maestro/full/tests.
+#
+# The app talks to a pretend server on the same Mac, where everyone is made up
+# (.maestro/full/pretend-server.js), so none of it reaches the salon.
+#
+# Building the app takes a Mac about 25 minutes, so this takes the newest one
+# the iPhone simulator check built with the same packages, and only swaps its
+# screens for the ones in this branch. If there isn't one, run that check first.
+#
+# Start it by hand from the Actions tab (Run workflow), or:
+#   gh workflow run iphone-full-test.yml --ref <branch>
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [iphone-full-test]
+
+concurrency:
+  group: iphone-full-test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  app:
+    name: Put the screens in the app
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: http://localhost:54999
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: pretend-key
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Get the newest build with the same packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          packages="$(git rev-parse HEAD:package-lock.json)"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=simulator-app&per_page=30" \
+            --jq '.artifacts[] | select(.expired | not) | "\(.id) \(.workflow_run.head_sha)"' > builds.txt
+
+          while read -r id commit; do
+            theirs="$(gh api "repos/$GITHUB_REPOSITORY/contents/package-lock.json?ref=$commit" --jq .sha)"
+            if [ "$theirs" = "$packages" ]; then
+              echo "Using the build from $commit"
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > build.zip
+              break
+            fi
+          done < builds.txt
+
+          if [ ! -f build.zip ]; then
+            echo "::error::No build has these packages. Run the iPhone simulator check on this branch first."
+            exit 1
+          fi
+
+          unzip -q build.zip
+          mkdir app
+          unzip -q simulator-app.zip -d app
+          rm build.zip simulator-app.zip
+          echo "APP_PATH=$(ls -d app/*.app)" >> "$GITHUB_ENV"
+
+      - name: Swap the screens
+        run: |
+          test -f "$APP_PATH/main.jsbundle" && test -d "$APP_PATH/assets"
+          rm -r "$APP_PATH/main.jsbundle" "$APP_PATH/assets"
+          npx expo export:embed --entry-file node_modules/expo-router/entry.js --platform ios \
+            --dev false --minify false --bytecode \
+            --bundle-output "$APP_PATH/main.jsbundle" --assets-dest "$APP_PATH"
+          grep -q "localhost:54999" "$APP_PATH/main.jsbundle"
+
+      # iPhones only let an app use a plain http address if it says so
+      - name: Allow the pretend server's address
+        run: |
+          python3 - "$APP_PATH/Info.plist" <<'PYTHON'
+          import plistlib, sys
+
+          with open(sys.argv[1], "rb") as file:
+              info = plistlib.load(file)
+
+          security = info.setdefault("NSAppTransportSecurity", {})
+          print("Before:", security)
+          security["NSAllowsLocalNetworking"] = True
+
+          with open(sys.argv[1], "wb") as file:
+              plistlib.dump(info, file)
+          PYTHON
+
+      - name: Pack the app
+        run: cd app && zip -qry ../simulator-app.zip ./*.app
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: app-for-full-test
+          path: simulator-app.zip
+          retention-days: 3
+
+  test:
+    name: ${{ matrix.iphone }}, ${{ matrix.part }}
+    needs: app
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        iphone: [iPhone 12 Pro]
+        part: [bookings, accounts]
+        include:
+          - part: bookings
+            tests: 1 2 3 4 9
+          - part: accounts
+            tests: 5 6 7 8 10
+    steps:
+      - uses: actions/checkout@v5
+
+      # Maestro runs on Java
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: app-for-full-test
+
+      - name: Unpack the app
+        run: |
+          ditto -x -k simulator-app.zip app
+          echo "APP_PATH=$(ls -d "$PWD"/app/*.app)" >> "$GITHUB_ENV"
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Go through the app
+        env:
+          IPHONE: ${{ matrix.iphone }}
+          TESTS: ${{ matrix.tests }}
+        run: bash .maestro/full/run.sh "$APP_PATH" "$IPHONE" $TESTS
+
+      - name: Save the pictures
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: full-test-${{ matrix.iphone }}-${{ matrix.part }}
+          path: maestro-out/
+          if-no-files-found: warn
+          retention-days: 14

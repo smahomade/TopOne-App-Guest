@@ -1,0 +1,84 @@
+# With no internet every page says so instead of looking empty, and comes back
+# when the internet does.
+appId: uk.co.topone.app
+name: No internet
+---
+- runFlow:
+    file: ../steps/start-signed-in.yaml
+    env:
+      EMAIL: tess@example.com
+
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: mode
+      WITH: '{"down": true}'
+- launchApp
+- extendedWaitUntil:
+    visible: "Book Appointment"
+    timeout: 60000
+- tapOn: "Book Appointment"
+- extendedWaitUntil:
+    visible: "The salon's offers couldn't be loaded"
+    timeout: 60000
+- takeScreenshot: 3-01-home
+- tapOn: "Services(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Services couldn't be loaded"
+    timeout: 60000
+- takeScreenshot: 3-02-services
+- tapOn: "Collection(, tab.*)?"
+- extendedWaitUntil:
+    visible: "The collection couldn't be loaded"
+    timeout: 60000
+- takeScreenshot: 3-03-collection
+- tapOn: "Messages(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Your messages couldn't be loaded"
+    timeout: 60000
+- takeScreenshot: 3-04-messages
+- tapOn: "Profile(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Your details couldn't be loaded"
+    timeout: 60000
+- takeScreenshot: 3-05-profile
+
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: mode
+      WITH: "{}"
+- tapOn: "Try again"
+- extendedWaitUntil:
+    visible: "tess@example.com|Email, tess@example.com"
+    timeout: 30000
+# The other pages may have come back by themselves
+- tapOn: "Messages(, tab.*)?"
+- tapOn:
+    text: "Try again"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*General conversation.*"
+    timeout: 30000
+- tapOn: "Collection(, tab.*)?"
+- tapOn:
+    text: "Try again"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*Balayage.*"
+    timeout: 30000
+- tapOn: "Services(, tab.*)?"
+- tapOn:
+    text: "Try again"
+    optional: true
+- extendedWaitUntil:
+    visible: "Available Services"
+    timeout: 30000
+- tapOn: "Home(, tab.*)?"
+- tapOn:
+    text: "Try again"
+    optional: true
+- extendedWaitUntil:
+    visible: ".*50% off highlights.*"
+    timeout: 30000
+- takeScreenshot: 3-06-home-back

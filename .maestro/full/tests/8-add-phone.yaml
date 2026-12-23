@@ -1,0 +1,35 @@
+# Someone without a phone number is asked for one after signing in.
+appId: uk.co.topone.app
+name: Adding a phone number
+---
+- runFlow: ../steps/start.yaml
+- tapOn: "Sign in"
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: nora@example.com
+- extendedWaitUntil:
+    visible: "Welcome, Nora!"
+    timeout: 30000
+- takeScreenshot: 8-01-asked
+- tapOn: "Enter your number"
+- inputText: "07700900308"
+- takeScreenshot: 8-02-typed
+- scrollUntilVisible:
+    element: "Save and continue"
+    centerElement: true
+- tapOn: "Save and continue"
+- extendedWaitUntil:
+    visible: "No thanks"
+    timeout: 60000
+- tapOn: "No thanks"
+- extendedWaitUntil:
+    visible: "What's on"
+    timeout: 30000
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: |
+        {"table": "profiles", "of": "nora@example.com", "count": 1,
+         "where": {"phone_number": "+447700900308"}}

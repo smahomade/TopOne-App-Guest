@@ -1,0 +1,11 @@
+# From the start screen to Home as a guest, without the tutorial.
+appId: uk.co.topone.app
+---
+- tapOn: "Book Appointment"
+- extendedWaitUntil:
+    visible: "No thanks"
+    timeout: 60000
+- tapOn: "No thanks"
+- extendedWaitUntil:
+    visible: "What's on"
+    timeout: 30000

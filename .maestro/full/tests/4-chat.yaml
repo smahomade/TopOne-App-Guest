@@ -1,0 +1,111 @@
+# A long chat opens at its newest message, and keeps up with the salon while the
+# keyboard is open, while the app is in the background, and when the salon
+# closes the conversation.
+appId: uk.co.topone.app
+name: Chatting with the salon
+---
+- runFlow:
+    file: ../steps/start-signed-in.yaml
+    env:
+      EMAIL: tess@example.com
+
+- tapOn: "Messages(, tab.*)?"
+- extendedWaitUntil:
+    visible: ".*General conversation.*"
+    timeout: 30000
+- takeScreenshot: 4-01-list
+- tapOn: ".*General conversation.*"
+- extendedWaitUntil:
+    visible: "Older message 14"
+    timeout: 15000
+- takeScreenshot: 4-02-newest-message
+- tapOn: "Type a message..."
+- inputText: "Hello again"
+- assertVisible: "Older message 14"
+- takeScreenshot: 4-03-keyboard
+
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: salon-says
+      WITH: '{"to": "tess@example.com", "text": "Hello Tess"}'
+- extendedWaitUntil:
+    visible: "Hello Tess"
+    timeout: 15000
+# What was being typed is still there
+- assertVisible: "Hello again"
+- takeScreenshot: 4-04-reply-while-typing
+- tapOn: "Send message"
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"table": "messages", "of": "tess@example.com", "count": 1, "where": {"content": "Hello again"}}'
+
+# The salon answers while the app is in the background and its live updates have
+# been cut off
+- pressKey: Home
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: cut-live
+      WITH: "{}"
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: mode
+      WITH: '{"noLive": true}'
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: salon-says
+      WITH: '{"to": "tess@example.com", "text": "Sent while you were away"}'
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"table": "messages", "of": "tess@example.com", "count": 1, "settle": 3000, "where": {"content": "Sent while*", "is_read": false}}'
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Sent while you were away"
+    timeout: 20000
+- takeScreenshot: 4-05-back-in-the-app
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"table": "messages", "of": "tess@example.com", "count": 1, "where": {"content": "Sent while*", "is_read": true}}'
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: mode
+      WITH: "{}"
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"of": "tess@example.com", "listening": "messages"}'
+
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: close-chat
+      WITH: '{"to": "tess@example.com"}'
+- extendedWaitUntil:
+    visible: "Conversation closed"
+    timeout: 15000
+- assertNotVisible: "Type a message..."
+- takeScreenshot: 4-06-closed
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: close-chat
+      WITH: '{"to": "tess@example.com", "isOpen": true}'
+- extendedWaitUntil:
+    visible: "Type a message..."
+    timeout: 15000
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Booking Support"
+    timeout: 10000

@@ -1,0 +1,15 @@
+# On the sign-in page: signs in as EMAIL. Everyone in the pretend salon has the
+# same password.
+appId: uk.co.topone.app
+---
+- extendedWaitUntil:
+    visible: "Log in to Top One"
+    timeout: 30000
+- tapOn: "Enter your email"
+- inputText: ${EMAIL}
+- tapOn: "Enter your password"
+- inputText: "Practice1!"
+# Return puts the keyboard away
+- pressKey: Enter
+- tapOn: "Sign In"
+- runFlow: no-saved-password.yaml

@@ -1,0 +1,15 @@
+# Opens the app from the link in the newest email to EMAIL.
+appId: uk.co.topone.app
+---
+- runScript:
+    file: ask.js
+    env:
+      DO: link
+      WITH: '{"to": "${EMAIL}", "inApp": true}'
+- openLink: ${output.url}
+# iPhones ask first: Open in "TopOne"?
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"

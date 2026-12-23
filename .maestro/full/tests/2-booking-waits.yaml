@@ -1,0 +1,107 @@
+# A booking that can't be sent is kept, sent later just once, and can be
+# cancelled.
+appId: uk.co.topone.app
+name: A booking that can't be sent is kept
+---
+- runFlow:
+    file: ../steps/start-signed-in.yaml
+    env:
+      EMAIL: cara@example.com
+
+# The salon's messages are down
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: mode
+      WITH: '{"fail": ["messages:POST"]}'
+- runFlow:
+    file: ../steps/book.yaml
+    env:
+      SERVICE: Blow dry
+- extendedWaitUntil:
+    visible: "Booking not sent yet"
+    timeout: 30000
+- takeScreenshot: 2-01-not-sent
+- tapOn: "OK"
+- assertVisible: "Your booking request hasn't been sent yet"
+- takeScreenshot: 2-02-kept
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: mode
+      WITH: "{}"
+- tapOn: "Send it now"
+- extendedWaitUntil:
+    visible: "Preferred dates:"
+    timeout: 30000
+- takeScreenshot: 2-03-sent
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"table": "messages", "of": "cara@example.com", "count": 1, "settle": 3000, "where": {"content": "*Blow dry (Stylist)*"}}'
+
+# It arrives, but the connection drops before the phone hears that it did
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: mode
+      WITH: '{"loseAnswer": "messages:POST"}'
+- runFlow:
+    file: ../steps/book.yaml
+    env:
+      SERVICE: "Cut & finish"
+# The phone either finds out by itself, or says it couldn't send it
+- extendedWaitUntil:
+    visible: "Booking not sent yet|Cut & finish \\(Stylist\\)"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Booking not sent yet"
+    commands:
+      - tapOn: "OK"
+      - tapOn:
+          text: "Send it now"
+          optional: true
+- extendedWaitUntil:
+    visible: "Cut & finish \\(Stylist\\)"
+    timeout: 30000
+- assertNotVisible: "Your booking request hasn't been sent yet"
+- takeScreenshot: 2-04-sent-once
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"table": "messages", "of": "cara@example.com", "count": 1, "settle": 3000, "where": {"content": "*Cut & finish (Stylist)*"}}'
+
+# Cancelled, so it never goes
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: mode
+      WITH: '{"fail": ["messages:POST"]}'
+- runFlow:
+    file: ../steps/book.yaml
+    env:
+      SERVICE: Blow dry
+- extendedWaitUntil:
+    visible: "Booking not sent yet"
+    timeout: 30000
+- tapOn: "OK"
+- tapOn: "Cancel this request"
+- extendedWaitUntil:
+    notVisible: "Your booking request hasn't been sent yet"
+    timeout: 10000
+- takeScreenshot: 2-05-cancelled
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: mode
+      WITH: "{}"
+- tapOn: "Home(, tab.*)?"
+- tapOn: "Messages(, tab.*)?"
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"table": "messages", "of": "cara@example.com", "count": 2, "settle": 3000}'

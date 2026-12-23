@@ -1,0 +1,14 @@
+# A newly installed app on its start screen, and the pretend salon put back to
+# how it began.
+appId: uk.co.topone.app
+---
+- runScript:
+    file: ask.js
+    env:
+      DO: reset
+      WITH: "{}"
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Book Appointment"
+    timeout: 120000

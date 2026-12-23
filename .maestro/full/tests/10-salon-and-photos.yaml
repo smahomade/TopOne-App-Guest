@@ -1,0 +1,60 @@
+# The salon's details, and looking through an album.
+appId: uk.co.topone.app
+name: The salon's details and photos
+---
+- runFlow: ../steps/start.yaml
+- runFlow: ../steps/open-home.yaml
+- tapOn:
+    id: "home-salon"
+- extendedWaitUntil:
+    visible: "Choose a salon"
+    timeout: 15000
+- takeScreenshot: 10-01-salons
+- tapOn:
+    id: "current-salon"
+- extendedWaitUntil:
+    visible: "Location Details"
+    timeout: 10000
+- assertVisible: "020 7946 0123"
+- takeScreenshot: 10-02-salon
+- scroll
+- assertNotVisible: "Scroll for more.*"
+- takeScreenshot: 10-03-opening-hours
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "Location Details"
+    timeout: 10000
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "What's on"
+    timeout: 15000
+
+- tapOn: "Collection(, tab.*)?"
+- extendedWaitUntil:
+    visible: ".*Balayage.*"
+    timeout: 30000
+- takeScreenshot: 10-04-albums
+- tapOn: ".*Balayage.*"
+- extendedWaitUntil:
+    visible: ".*Soft caramel ends.*"
+    timeout: 15000
+- takeScreenshot: 10-05-album
+- tapOn: ".*Soft caramel ends.*"
+- extendedWaitUntil:
+    visible: "1 / 3"
+    timeout: 15000
+- takeScreenshot: 10-06-first-photo
+- swipe:
+    direction: LEFT
+- extendedWaitUntil:
+    visible: "2 / 3"
+    timeout: 10000
+- takeScreenshot: 10-07-second-photo
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "2 / 3"
+    timeout: 10000
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: ".*2021.*"
+    timeout: 10000

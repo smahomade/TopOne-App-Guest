@@ -1,0 +1,13 @@
+# A newly installed app, signed in as EMAIL from the start screen, on Home.
+appId: uk.co.topone.app
+---
+- runFlow: start.yaml
+- tapOn: "Sign in"
+- runFlow: sign-in.yaml
+- extendedWaitUntil:
+    visible: "No thanks"
+    timeout: 60000
+- tapOn: "No thanks"
+- extendedWaitUntil:
+    visible: "What's on"
+    timeout: 30000

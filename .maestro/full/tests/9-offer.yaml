@@ -1,0 +1,64 @@
+# An offer on Home halves the price for a new client, and the salon is told.
+appId: uk.co.topone.app
+name: Booking an offer
+---
+- runFlow:
+    file: ../steps/start-signed-in.yaml
+    env:
+      EMAIL: fern@example.com
+- scrollUntilVisible:
+    element: ".*50% off highlights.*"
+    centerElement: true
+- takeScreenshot: 9-01-home
+- tapOn: ".*50% off highlights.*"
+- extendedWaitUntil:
+    visible: "Book as a new client"
+    timeout: 10000
+- takeScreenshot: 9-02-offer
+- tapOn: "Book as a new client"
+- extendedWaitUntil:
+    visible: "Half head highlights"
+    timeout: 30000
+- takeScreenshot: 9-03-offer-on
+- tapOn:
+    text: "Add"
+    below: "Half head highlights"
+- extendedWaitUntil:
+    visible: "Choose your stylist"
+    timeout: 10000
+- takeScreenshot: 9-04-stylists
+- tapOn:
+    text: "Choose"
+    below: "Stylist"
+- extendedWaitUntil:
+    visible: "£60"
+    timeout: 10000
+
+# Two people, then back to one
+- tapOn: "Edit services"
+- extendedWaitUntil:
+    visible: "Your services"
+    timeout: 10000
+- tapOn: "Add .* for one more person"
+- extendedWaitUntil:
+    visible: "£120"
+    timeout: 10000
+- takeScreenshot: 9-05-two-people
+- tapOn: "One fewer .*"
+- tapOn: "Done"
+- extendedWaitUntil:
+    notVisible: "Your services"
+    timeout: 10000
+- tapOn: "Choose dates"
+- runFlow: ../steps/choose-days.yaml
+- extendedWaitUntil:
+    visible: "Preferred dates:"
+    timeout: 30000
+- takeScreenshot: 9-06-request-sent
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: |
+        {"table": "messages", "of": "fern@example.com", "count": 1, "settle": 3000,
+         "where": {"content": "*\nHalf head highlights (Stylist) – 50% off (new client), £60\n\nPreferred dates:*"}}

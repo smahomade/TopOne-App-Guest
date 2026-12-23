@@ -1,0 +1,15 @@
+# Books SERVICE, which has one stylist, from the Services tab.
+appId: uk.co.topone.app
+---
+- tapOn: "Services(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Available Services"
+    timeout: 30000
+- tapOn:
+    text: "Add"
+    below: ${SERVICE}
+- extendedWaitUntil:
+    visible: "1 service"
+    timeout: 10000
+- tapOn: "Choose dates"
+- runFlow: choose-days.yaml

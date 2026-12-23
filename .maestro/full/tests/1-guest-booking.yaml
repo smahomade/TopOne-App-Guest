@@ -1,0 +1,115 @@
+# A guest books, signs in, and the salon gets the request once. They chat, sign
+# out, and the next person to sign in on the same phone sees none of it.
+appId: uk.co.topone.app
+name: A guest books, signs in and chats
+---
+- runFlow: ../steps/start.yaml
+- runFlow: ../steps/open-home.yaml
+
+- tapOn: "Services(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Available Services"
+    timeout: 30000
+- takeScreenshot: 1-01-services
+# One stylist: added straight away. Several: they choose one first.
+- tapOn:
+    text: "Add"
+    below: "Blow dry"
+- assertVisible: "Added ✓"
+- tapOn:
+    text: "Add"
+    below: "Wash, cut & finish"
+- extendedWaitUntil:
+    visible: "Choose your stylist"
+    timeout: 10000
+- takeScreenshot: 1-02-choose-stylist
+- tapOn:
+    text: "Choose"
+    below: "Senior Stylist"
+- extendedWaitUntil:
+    visible: "2 services"
+    timeout: 10000
+- assertVisible: "£110"
+- tapOn: "Choose dates"
+- runFlow: ../steps/choose-days.yaml
+
+- extendedWaitUntil:
+    visible: "Sign In To Send Request"
+    timeout: 30000
+- takeScreenshot: 1-03-sign-in-to-send
+- tapOn: "Sign In To Send Request"
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: cara@example.com
+- extendedWaitUntil:
+    visible: "Preferred dates:"
+    timeout: 30000
+- takeScreenshot: 1-04-request-sent
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: |
+        {"table": "messages", "of": "cara@example.com", "count": 1, "settle": 3000,
+         "where": {"content": "[BOOKING_REQUEST] Cara Hill would like to book for\nBlow dry (Stylist)\nWash, cut & finish (Senior Stylist)\n\nPreferred dates:\n*, Afternoon*"}}
+
+# Chatting, with the keyboard open the whole time
+- tapOn: "Type a message..."
+- inputText: "I will bring my sister"
+- takeScreenshot: 1-05-typing
+- tapOn: "Send message"
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"table": "messages", "of": "cara@example.com", "count": 1, "where": {"content": "I will bring my sister"}}'
+- assertVisible: "I will bring my sister"
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: salon-says
+      WITH: '{"to": "cara@example.com", "text": "Lovely, see you both then"}'
+- extendedWaitUntil:
+    visible: "Lovely, see you both then"
+    timeout: 15000
+- takeScreenshot: 1-06-reply
+# It was on screen, so it counts as read
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"table": "messages", "of": "cara@example.com", "count": 1, "where": {"content": "Lovely*", "is_read": true}}'
+
+# A tap on the chat puts the keyboard away, which uncovers the tabs
+- tapOn: "Lovely, see you both then"
+- tapOn: "Profile(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Your Account"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Sign Out"
+- tapOn: "Sign Out"
+- extendedWaitUntil:
+    visible: "Book Appointment"
+    timeout: 30000
+
+# The next person on this phone
+- tapOn: "Sign in"
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      EMAIL: fern@example.com
+- extendedWaitUntil:
+    visible: "What's on"
+    timeout: 60000
+- tapOn: "Messages(, tab.*)?"
+- extendedWaitUntil:
+    visible: "No conversations yet"
+    timeout: 30000
+- takeScreenshot: 1-07-next-person
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"table": "messages", "of": "fern@example.com", "count": 0, "settle": 3000}'

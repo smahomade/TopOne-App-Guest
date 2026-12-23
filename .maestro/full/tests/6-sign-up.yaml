@@ -1,0 +1,104 @@
+# A guest books, then makes an account. The request goes to the salon, once,
+# when they come back through the link in their email.
+appId: uk.co.topone.app
+name: A guest books and makes an account
+---
+- runFlow: ../steps/start.yaml
+- runFlow: ../steps/open-home.yaml
+- runFlow:
+    file: ../steps/book.yaml
+    env:
+      SERVICE: Blow dry
+- extendedWaitUntil:
+    visible: "Sign In To Send Request"
+    timeout: 30000
+- tapOn: "Sign In To Send Request"
+- extendedWaitUntil:
+    visible: "Log in to Top One"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Sign up"
+- tapOn: "Sign up"
+- extendedWaitUntil:
+    visible: "Create your account"
+    timeout: 15000
+- takeScreenshot: 6-01-sign-up
+
+# The box, not the title above it
+- tapOn:
+    text: "First name"
+    index: 1
+- inputText: "Ivy"
+- pressKey: Enter
+- tapOn:
+    text: "Last name"
+    index: 1
+- inputText: "Green"
+- pressKey: Enter
+# The number keyboard has no return key, so this also checks that the boxes
+# under it can still be reached
+- tapOn: "Enter your number"
+- inputText: "07700900307"
+- takeScreenshot: 6-02-number-keyboard
+- scrollUntilVisible:
+    element: "Enter your email"
+    centerElement: true
+- tapOn: "Enter your email"
+- inputText: "ivy@example.com"
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Create a password"
+    centerElement: true
+- tapOn: "Create a password"
+- inputText: "weak"
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Sign Up"
+    centerElement: true
+- tapOn: "Sign Up"
+- extendedWaitUntil:
+    visible: "Weak password"
+    timeout: 15000
+- takeScreenshot: 6-03-weak-password
+- tapOn: "OK"
+- tapOn: "Create a password"
+- eraseText: 6
+- inputText: "Practice1!"
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Sign Up"
+    centerElement: true
+- tapOn: "Sign Up"
+- extendedWaitUntil:
+    visible: "Confirm your email"
+    timeout: 30000
+- takeScreenshot: 6-04-confirm-email
+- tapOn: "Got it"
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"table": "messages", "count": 0, "settle": 1500, "where": {"content": "*Ivy*"}}'
+
+- runFlow:
+    file: ../steps/open-link.yaml
+    env:
+      EMAIL: ivy@example.com
+- extendedWaitUntil:
+    visible: "Preferred dates:"
+    timeout: 60000
+- takeScreenshot: 6-05-request-sent
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: |
+        {"table": "messages", "of": "ivy@example.com", "count": 1, "settle": 3000,
+         "where": {"content": "[BOOKING_REQUEST] Ivy Green would like to book for\nBlow dry (Stylist)*"}}
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: |
+        {"table": "profiles", "of": "ivy@example.com", "count": 1,
+         "where": {"first_name": "Ivy", "last_name": "Green", "phone_number": "+447700900307"}}
