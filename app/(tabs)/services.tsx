@@ -994,6 +994,8 @@ const Services = () => {
                   </Text>
                 </View>
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
                   onPress={() => setShowDateModal(false)}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   style={{ width: 36, height: 36, borderRadius: 999, backgroundColor: '#F4F1EC', borderWidth: 1, borderColor: '#E4DDD3', alignItems: 'center', justifyContent: 'center' }}
@@ -1004,6 +1006,8 @@ const Services = () => {
 
               <View className="mt-3 flex-row items-center justify-between">
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous month"
                   activeOpacity={0.82}
                   className="rounded-lg border border-line px-3 py-1.5"
                   onPress={() => setVisibleMonth((currentMonth) => addMonths(currentMonth, -1))}
@@ -1016,6 +1020,8 @@ const Services = () => {
                 </Text>
 
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Next month"
                   activeOpacity={0.82}
                   className="rounded-lg border border-line px-3 py-1.5"
                   onPress={() => setVisibleMonth((currentMonth) => addMonths(currentMonth, 1))}

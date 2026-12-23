@@ -172,6 +172,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
                 isRequired
                 requiredReason="We need your name so we know who the account belongs to."
                 placeholder="First name"
+                autoCapitalize="words"
                 hasError={showRequiredErrors && requiredFieldErrors.firstName}
               />
             </View>
@@ -181,6 +182,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
                 value={form.lastName}
                 handleChangeText={(value: string) => setForm({ ...form, lastName: value })}
                 placeholder="Last name"
+                autoCapitalize="words"
               />
             </View>
           </View>
