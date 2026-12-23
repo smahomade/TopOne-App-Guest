@@ -69,10 +69,10 @@ jobs:
           fi
 
           unzip -q build.zip
-          mkdir app
-          unzip -q simulator-app.zip -d app
+          mkdir built
+          unzip -q simulator-app.zip -d built
           rm build.zip simulator-app.zip
-          echo "APP_PATH=$(ls -d app/*.app)" >> "$GITHUB_ENV"
+          echo "APP_PATH=$(ls -d built/*.app)" >> "$GITHUB_ENV"
 
       - name: Swap the screens
         run: |
@@ -101,7 +101,7 @@ jobs:
           PYTHON
 
       - name: Pack the app
-        run: cd app && zip -qry ../simulator-app.zip ./*.app
+        run: cd built && zip -qry ../simulator-app.zip ./*.app
 
       - uses: actions/upload-artifact@v5
         with:
@@ -139,8 +139,8 @@ jobs:
 
       - name: Unpack the app
         run: |
-          ditto -x -k simulator-app.zip app
-          echo "APP_PATH=$(ls -d "$PWD"/app/*.app)" >> "$GITHUB_ENV"
+          ditto -x -k simulator-app.zip built
+          echo "APP_PATH=$(ls -d "$PWD"/built/*.app)" >> "$GITHUB_ENV"
 
       - name: Install Maestro
         run: |
