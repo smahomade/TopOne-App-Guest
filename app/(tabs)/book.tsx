@@ -1221,7 +1221,9 @@ const Book = () => {
 		<SafeAreaView edges={['top']} className="flex-1 bg-cream" style={{ backgroundColor: '#F4F1EC' }}>
 			<KeyboardAvoidingView
 				style={{ flex: 1 }}
-				behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+				// Android needs this too: the app draws edge to edge, so the phone no
+				// longer moves the message box above the keyboard by itself.
+				behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
 				keyboardVerticalOffset={Platform.OS === 'ios' ? 18 : 0}
 			>
 				<View className="border-b border-line px-4 pb-3 pt-2">

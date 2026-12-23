@@ -183,13 +183,15 @@ const Location = () => {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-cream" style={{ backgroundColor: '#F4F1EC' }}>
+    // No bottom edge: the list runs to the bottom of the screen, and its last
+    // card stops above the phone's bottom bar.
+    <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-cream" style={{ backgroundColor: '#F4F1EC' }}>
       <FlatList
         data={locations}
         keyExtractor={(item) => item.id}
         className="bg-cream"
         style={{ backgroundColor: '#F4F1EC' }}
-        contentContainerStyle={{ paddingBottom: 32 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         scrollEnabled={!isTutorialRunning}
         refreshControl={<RefreshControl enabled={!isTutorialRunning} refreshing={refreshing} onRefresh={refetch} tintColor="#1A1817" />}
         renderItem={({ item }) => {

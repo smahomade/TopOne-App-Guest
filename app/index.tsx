@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from "expo-router";
 import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { images } from "../constants";
 import CustomButton from "@/components/CustomButton";
 import TextLink from "@/components/TextLink";
@@ -56,9 +56,10 @@ export default function Index() {
 
   return (
     
-    // No bottom edge: the photo carries on behind the phone's bottom bar
-    // instead of leaving a cream strip under it.
-    <SafeAreaView className="bg-cream h-full " edges={['top', 'left', 'right']}>
+    // A plain view, not SafeAreaView: the photo fills the whole screen, behind
+    // the clock and battery at the top and the phone's bottom bar. The logo and
+    // the Sign in link keep clear of both with the insets below.
+    <View className="bg-cream h-full">
 
       {/* Full-screen background photo (React Native has deprecated ImageBackground) */}
       <View style={{ flex: 1 }}>
@@ -70,7 +71,7 @@ export default function Index() {
       />
       {/* Overlay or fade effect */}
       <View style={{ backgroundColor: 'rgba(26, 24, 23, 0.4)', flex: 1 }}>
-      <ScrollView contentContainerStyle ={{ height: '100%'}}>
+      <ScrollView contentContainerStyle ={{ height: '100%', paddingTop: insets.top }}>
 
         {/* Top Logo Image - Positioned at the top */}
         <View className="w-full items-center justify-start pt-10">
@@ -136,11 +137,10 @@ export default function Index() {
       ) : null}
       </ScrollView>
       
-      {/* Adds light to the status bar (top bar with battery, wifi and time) <StatusBar backgroundColor="#F4F1EC" style="light"/> */}
       </View>
       </View>
-      {/* The bar above the photo is cream, so its icons are dark */}
-      <StatusBar style='dark'/>
-    </SafeAreaView>
+      {/* White clock and battery, like the logo and text on the photo */}
+      <StatusBar style='light'/>
+    </View>
   );
 }

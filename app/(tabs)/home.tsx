@@ -470,7 +470,9 @@ const Home = () => {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-cream" style={{ backgroundColor: '#F4F1EC' }}>
+    // No bottom edge: the tab bar already leaves room for the phone's bottom
+    // bar, and leaving it twice cut the offers off above the tabs.
+    <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-cream" style={{ backgroundColor: '#F4F1EC' }}>
       <FlatList
         ref={tutorialRef('homeScroll')}
         data={visibleBanners}
