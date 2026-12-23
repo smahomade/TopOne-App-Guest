@@ -10,6 +10,7 @@ import CustomButton from '../../components/CustomButton';
 import HelpButton from '../../components/HelpButton';
 import PasswordStrengthMeter from '../../components/PasswordStrengthMeter';
 import { images } from '../../constants';
+import { getErrorText } from '../../lib/errors';
 import { supabase } from '../../lib/supabase';
 import { extractTokens, getOpenedLink } from '../../lib/authLinks';
 import SalonLogo from '../../components/SalonLogo';
@@ -52,7 +53,7 @@ const ResetPassword = () => {
       });
 
       if (error) {
-        Alert.alert('Reset link error', error.message);
+        Alert.alert('Reset link error', getErrorText(error, 'Please ask for a new link.'));
         return;
       }
 
@@ -105,7 +106,7 @@ const ResetPassword = () => {
     const { error } = await supabase.auth.updateUser({ password });
 
     if (error) {
-      Alert.alert('Password update failed', error.message);
+      Alert.alert('Password update failed', getErrorText(error, 'Please try again.'));
     } else {
       Alert.alert('Password updated', 'Your password has been reset. Please sign in with your new password.');
       router.replace('/(auth)/sign-in');

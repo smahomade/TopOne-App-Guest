@@ -1,9 +1,17 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
+import { getErrorText, NO_CONNECTION_TEXT } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 
-type RefreshMode = 'initial' | 'refresh';
+// "quiet" shows no spinner: it's for catching up in the background.
+type RefreshMode = 'initial' | 'refresh' | 'quiet';
+
+// An answer that isn't here by now probably isn't coming. (A signed-in
+// customer's request first waits for their sign-in to be renewed, which takes
+// up to a minute to fail without the internet.) It's still used if it does come.
+const GIVE_UP_AFTER_MS = 12000;
 
 type UseRealtimeQueryOptions<T> = {
   fetcher: () => Promise<T>;
@@ -28,13 +36,17 @@ export function useRealtimeQuery<T>({
   const [error, setError] = useState<string | null>(null);
   const isMountedRef = useRef(true);
   const fetcherRef = useRef(fetcher);
+  const enabledRef = useRef(enabled);
   const requestIdRef = useRef(0);
+  const shownRequestIdRef = useRef(0);
+  const hasFailedRef = useRef(false);
   const tablesKey = useMemo(() => tables.join('|'), [tables]);
   const stableTables = useMemo(() => tables, [tablesKey]);
 
   useEffect(() => {
     fetcherRef.current = fetcher;
-  }, [fetcher]);
+    enabledRef.current = enabled;
+  }, [enabled, fetcher]);
 
   useEffect(() => {
     // Set it here too: effects can be torn down and re-run without a remount
@@ -48,7 +60,7 @@ export function useRealtimeQuery<T>({
 
   const load = useCallback(
     async (mode: RefreshMode = 'initial') => {
-      if (!enabled) {
+      if (!enabledRef.current) {
         return;
       }
 
@@ -56,48 +68,48 @@ export function useRealtimeQuery<T>({
       requestIdRef.current = requestId;
 
       if (mode === 'initial') {
+        // It can be for another salon or customer now, so answers still on
+        // their way to earlier requests don't count.
+        shownRequestIdRef.current = requestId - 1;
         setLoading(true);
-      } else {
+      } else if (mode === 'refresh') {
         setRefreshing(true);
       }
+
+      const isNewest = () => isMountedRef.current && requestId === requestIdRef.current;
+      const fail = (message: string) => {
+        if (isNewest()) {
+          hasFailedRef.current = true;
+          setError(message);
+          setLoading(false);
+          setRefreshing(false);
+        }
+      };
+      const timer = setTimeout(() => fail(NO_CONNECTION_TEXT), GIVE_UP_AFTER_MS);
 
       try {
         const nextData = await fetcherRef.current();
 
-        if (!isMountedRef.current) {
-          return;
-        }
-
-        if (requestId !== requestIdRef.current) {
-          return;
-        }
-
-        setData(nextData);
-        setError(null);
-      } catch (fetchError) {
-        if (!isMountedRef.current) {
-          return;
-        }
-
-        if (requestId !== requestIdRef.current) {
-          return;
-        }
-
-        const message = fetchError instanceof Error ? fetchError.message : 'Unable to load data.';
-        setError(message);
-      } finally {
-        if (!isMountedRef.current) {
-          return;
-        }
-
-        if (mode === 'initial') {
+        // Shown as soon as it's here, unless something newer already is.
+        if (isMountedRef.current && requestId > shownRequestIdRef.current) {
+          shownRequestIdRef.current = requestId;
+          hasFailedRef.current = false;
+          setData(nextData);
+          setError(null);
           setLoading(false);
-        } else {
+        }
+
+        if (isNewest()) {
           setRefreshing(false);
         }
+      } catch (fetchError) {
+        // What was loaded before stays: it's better than an empty page.
+        fail(getErrorText(fetchError, 'Please try again.'));
+      } finally {
+        clearTimeout(timer);
       }
     },
-    [enabled]
+    []
   );
 
   useEffect(() => {
@@ -128,7 +140,14 @@ export function useRealtimeQuery<T>({
       supabase.channel(`live-query:${tablesKey}:${Math.random().toString(36).slice(2)}`)
     );
 
-    channel.subscribe();
+    // Changes made before the live link is up, or while it was down, are never
+    // sent again, so read them each time it connects. If the page couldn't be
+    // loaded, any news from the link is a chance to try again.
+    channel.subscribe((status) => {
+      if (status === 'SUBSCRIBED' || (status !== 'CLOSED' && hasFailedRef.current)) {
+        void load('quiet');
+      }
+    });
 
     return () => {
       void supabase.removeChannel(channel);
@@ -136,15 +155,29 @@ export function useRealtimeQuery<T>({
   }, [enabled, load, reloadKey, stableTables, tablesKey]);
 
   const refetch = useCallback(() => load('refresh'), [load]);
+  // Starts again with the page's own spinner, after a first try that failed.
+  const retry = useCallback(() => load('initial'), [load]);
 
   useFocusEffect(
     useCallback(() => {
-      if (!enabled || !refreshOnFocus) {
+      if (!enabled) {
         return;
       }
 
-      void refetch();
-    }, [enabled, refetch, refreshOnFocus])
+      if (refreshOnFocus) {
+        void load('quiet');
+      }
+
+      // Phones cut the live link while the app is in the background or the
+      // screen is locked, so catch up when the customer comes back.
+      const subscription = AppState.addEventListener('change', (state) => {
+        if (state === 'active') {
+          void load('quiet');
+        }
+      });
+
+      return () => subscription.remove();
+    }, [enabled, load, refreshOnFocus])
   );
 
   return {
@@ -153,5 +186,6 @@ export function useRealtimeQuery<T>({
     loading,
     refreshing,
     refetch,
+    retry,
   };
 }

@@ -8,6 +8,7 @@ import CustomButton from '../../components/CustomButton';
 import TextLink from '../../components/TextLink';
 import PrivacyLink from '../../components/PrivacyLink';
 import { router } from 'expo-router';
+import { getErrorText } from '../../lib/errors';
 import { hasPendingBooking } from '../../lib/pendingBooking';
 import { supabase } from '../../lib/supabase';
 import PasswordStrengthMeter from '../../components/PasswordStrengthMeter';
@@ -92,7 +93,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
 })
 
     if (error) {
-      Alert.alert('Sign up failed', error.message);
+      Alert.alert('Sign up failed', getErrorText(error, 'Please try again.'));
     } else if (user && session) {
       const { error: profileError } = await supabase
         .from('profiles')
@@ -106,7 +107,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
         });
 
       if (profileError) {
-        Alert.alert('Profile setup failed', profileError.message);
+        Alert.alert('Profile setup failed', getErrorText(profileError, 'Please try again.'));
       } else {
         Alert.alert('Signup successful', 'Welcome to Top One!');
         // A request put together before signing up is sent from Messages.

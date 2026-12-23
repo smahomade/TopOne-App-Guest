@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Alert, StyleSheet, View, AppState, Text, Image } from 'react-native'
+import { getErrorText, getSignInErrorText } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import FormScrollView from './FormScrollView'
@@ -75,7 +76,7 @@ export default function Auth() {
       password,
     })
 
-    if (error) setLoginError(error.message)
+    if (error) setLoginError(getSignInErrorText(error))
     setLoading(false)
   }
 
@@ -111,7 +112,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
 })
 
     if (error) {
-      Alert.alert('Sign up failed', error.message)
+      Alert.alert('Sign up failed', getErrorText(error, 'Please try again.'))
     } else if (user && session) {
       const { error: profileError } = await supabase
         .from('profiles')
@@ -125,7 +126,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
         })
 
       if (profileError) {
-        Alert.alert('Profile setup failed', profileError.message)
+        Alert.alert('Profile setup failed', getErrorText(profileError, 'Please try again.'))
       }
     } else if (user && !session) {
       if (user.identities && user.identities.length === 0) {
@@ -286,6 +287,13 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
               }}
             />
           </View>
+
+          {!isSignup ? (
+            <View style={styles.switchRow}>
+              <Text style={styles.switchLabel}>Forgot Password?</Text>
+              <TextLink label="Click Here" href="/forgot-password" sizeClassName="text-sm" />
+            </View>
+          ) : null}
 
           <PrivacyLink />
         </View>

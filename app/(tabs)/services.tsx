@@ -24,6 +24,7 @@ import {
 } from '@/lib/tutorial';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import CategoryStrip from '../../components/CategoryStrip';
+import LoadProblem from '../../components/LoadProblem';
 import NewClientSwitch from '../../components/NewClientSwitch';
 import SalonLogo from '../../components/SalonLogo';
 import TutorialLayer from '../../components/TutorialLayer';
@@ -251,7 +252,12 @@ const Services = () => {
   const handledOfferTapRef = useRef<string | null>(null);
   const tutorialStep = useTutorialStep();
   const isTutorialRunning = tutorialStep !== null;
-  const { data: locationResult } = useRealtimeQuery({
+  const {
+    data: locationResult,
+    error: locationsError,
+    loading: areLocationsLoading,
+    retry: retryLocations,
+  } = useRealtimeQuery({
     fetcher: fetchLocations,
     initialData: {
       data: [],
@@ -298,9 +304,11 @@ const Services = () => {
   const fetchBranchServices = useCallback(() => fetchServices(activeLocationId), [activeLocationId]);
   const {
     data: servicesResult,
+    error: servicesError,
     loading,
     refreshing,
     refetch,
+    retry: retryServices,
   } = useRealtimeQuery({
     fetcher: fetchBranchServices,
     initialData: {
@@ -313,7 +321,7 @@ const Services = () => {
   });
 
   const fetchBranchOffers = useCallback(() => fetchOffers(activeLocationId), [activeLocationId]);
-  const { data: offers, loading: areOffersLoading } = useRealtimeQuery<Offer[]>({
+  const { data: offers, loading: areOffersLoading, retry: retryOffers } = useRealtimeQuery<Offer[]>({
     fetcher: fetchBranchOffers,
     initialData: [],
     enabled: locations.length > 0 && hasResolvedSavedLocation,
@@ -326,7 +334,12 @@ const Services = () => {
   const selectedServices = selectedCategory ? servicesData[selectedCategory] ?? [] : [];
   const calendarDays = useMemo(() => buildCalendarDays(visibleMonth), [visibleMonth]);
   const todayValue = formatDateValue(new Date());
-  const isServicesLoading = !hasResolvedSavedLocation || (locationResult.sourceTable === null && locations.length === 0) || loading;
+  const haveLocationsLoaded = locationResult.sourceTable !== null;
+  const haveServicesLoaded = haveLocationsLoaded && (locations.length === 0 || servicesResult.sourceTable !== null);
+  const hasLoadFailed = haveLocationsLoaded
+    ? !haveServicesLoaded && servicesError !== null && !loading
+    : locationsError !== null && !areLocationsLoading;
+  const isServicesLoading = !hasLoadFailed && (!hasResolvedSavedLocation || !haveServicesLoaded || loading);
   const closedWeekdays = useMemo(
     () => new Set((activeLocation?.openingTimes ?? []).filter((entry) => entry.isClosed).map((entry) => entry.dayOfWeek)),
     [activeLocation]
@@ -688,6 +701,39 @@ const Services = () => {
     setPreferredTime(null);
   };
 
+  // The services load by themselves once the salon has.
+  const retryLoading = () => {
+    if (!haveLocationsLoaded) {
+      void retryLocations();
+      return;
+    }
+
+    void retryServices();
+    void retryOffers();
+  };
+
+  const pageHeader = (
+    <View className="mb-5 flex-row items-center justify-between">
+      <View>
+        <Text className="font-pregular text-sm text-muted">Service Menu</Text>
+        <Text className="mt-1 font-display text-[28px] text-ink">TopOne Salon</Text>
+      </View>
+      <SalonLogo 
+        style={{ width: 120, height: 52 }}
+        resizeMode="contain"
+      />
+    </View>
+  );
+
+  if (hasLoadFailed) {
+    return (
+      <SafeAreaView className="flex-1 bg-cream" style={{ backgroundColor: '#F4F1EC' }} edges={['top', 'left', 'right']}>
+        <View className="px-4 pt-4">{pageHeader}</View>
+        <LoadProblem title="Services couldn't be loaded" onRetry={retryLoading} />
+      </SafeAreaView>
+    );
+  }
+
   if (isServicesLoading) {
     return (
       <View className="flex-1 items-center justify-center bg-cream">
@@ -708,16 +754,7 @@ const Services = () => {
         refreshControl={<RefreshControl enabled={!isTutorialRunning} refreshing={refreshing} onRefresh={refetch} tintColor="#1A1817" />}
       >
         <View className="px-4 pb-4 pt-4">
-          <View className="mb-5 flex-row items-center justify-between">
-            <View>
-              <Text className="font-pregular text-sm text-muted">Service Menu</Text>
-              <Text className="mt-1 font-display text-[28px] text-ink">TopOne Salon</Text>
-            </View>
-            <SalonLogo 
-              style={{ width: 120, height: 52 }}
-              resizeMode="contain"
-            />
-          </View>
+          {pageHeader}
 
           {activeLocation ? (
             <Text className="mb-4 font-pregular text-sm text-muted">

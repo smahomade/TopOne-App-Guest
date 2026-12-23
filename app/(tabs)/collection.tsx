@@ -1,4 +1,4 @@
-import { ActivityIndicator, FlatList, Image, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, BackHandler, FlatList, Image, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import React, { useCallback, useMemo, useState } from 'react';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { useFocusEffect } from 'expo-router';
 import { useRealtimeQuery } from '@/hooks/useRealtimeQuery';
 import { fetchGalleryImages, GALLERY_CONTENT_TABLES, type GalleryImage } from '@/lib/adminContent';
 import { images } from '../../constants';
+import LoadProblem from '../../components/LoadProblem';
 import SalonLogo from '../../components/SalonLogo';
 
 // The image's own text from the staff app, or the year and subtitle as before.
@@ -47,9 +48,11 @@ const Collection = () => {
   };
   const {
     data: galleryResult,
+    error,
     loading,
     refreshing,
     refetch,
+    retry,
   } = useRealtimeQuery({
     fetcher: fetchGalleryImages,
     initialData: {
@@ -92,6 +95,23 @@ const Collection = () => {
 
   const activeBundle = selectedBundle && galleryByBundle[selectedBundle] ? selectedBundle : null;
   const activeBundleImages = activeBundle ? galleryByBundle[activeBundle] : [];
+
+  // Android's Back button closes the open bundle, like the arrow above it.
+  useFocusEffect(
+    useCallback(() => {
+      if (!activeBundle) {
+        return;
+      }
+
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        setSelectedBundle(null);
+        return true;
+      });
+
+      return () => subscription.remove();
+    }, [activeBundle])
+  );
+
   const activeBundleYearLabel = useMemo(() => {
     const seenYears = new Set<string>();
     const years: string[] = [];
@@ -236,13 +256,11 @@ const Collection = () => {
                 );
               })
             )
-          ) : (
-            <Text style={styles.emptyState}>
-              {galleryResult.sourceTable
-                ? 'No gallery items have been published yet.'
-                : "The gallery couldn't be loaded right now. Please try again later."}
-            </Text>
-          )}
+          ) : galleryResult.sourceTable ? (
+            <Text style={styles.emptyState}>No gallery items have been published yet.</Text>
+          ) : error && !loading ? (
+            <LoadProblem title="The collection couldn't be loaded" onRetry={retry} />
+          ) : null}
         </View>
       </ScrollView>
 

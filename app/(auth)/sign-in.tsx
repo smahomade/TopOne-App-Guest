@@ -11,6 +11,7 @@ import GuestButton from '../../components/GuestButton'
 import HelpButton from '../../components/HelpButton'
 import TextLink from '../../components/TextLink'
 import { router } from 'expo-router'
+import { getSignInErrorText } from '../../lib/errors'
 import { supabase } from '../../lib/supabase'
 import { hasPendingBooking } from '../../lib/pendingBooking'
 import SalonLogo from '../../components/SalonLogo';
@@ -62,7 +63,7 @@ const SignIn = () => {
     });
 
     if (error) {
-      setLoginError(error.message);
+      setLoginError(getSignInErrorText(error));
     }
     else{
       // A booking request saved before sign-in is sent from the Messages tab.

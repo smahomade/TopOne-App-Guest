@@ -65,8 +65,8 @@ export type GroupedService = {
 export type ServiceCategoryMap = Record<string, GroupedService[]>;
 
 export const HOME_CONTENT_TABLES = ['home_banners', 'banners', 'home_cards'];
-export const GALLERY_CONTENT_TABLES = ['gallery_images', 'gallery', 'collections'];
-export const LOCATION_CONTENT_TABLES = ['locations', 'opening_times', 'salons', 'branches'];
+export const GALLERY_CONTENT_TABLES = ['collections'];
+export const LOCATION_CONTENT_TABLES = ['locations', 'opening_times'];
 export const SERVICES_CONTENT_TABLES = ['services'];
 
 type OpeningTimeRow = {
@@ -282,11 +282,13 @@ async function fetchFirstAvailableList<T>(
   mapper: (row: Row) => T | null
 ): Promise<LiveContentResult<T[]>> {
   let firstReachableTable: string | null = null;
+  let lastError: unknown = null;
 
   for (const table of tables) {
     const { data, error } = await supabase.from(table).select('*');
 
     if (error) {
+      lastError = error;
       continue;
     }
 
@@ -304,6 +306,11 @@ async function fetchFirstAvailableList<T>(
         sourceTable: table,
       };
     }
+  }
+
+  // Nothing could be read, which isn't the same as there being nothing.
+  if (!firstReachableTable && lastError) {
+    throw lastError;
   }
 
   return {
@@ -424,7 +431,7 @@ export async function fetchLocations(): Promise<LiveContentResult<LocationCard[]
     };
   }
 
-  return fetchFirstAvailableList(LOCATION_CONTENT_TABLES, (row) => {
+  return fetchFirstAvailableList(['locations'], (row) => {
     if (getBoolean(row, ['is_active', 'isActive'], true) === false) {
       return null;
     }
@@ -471,10 +478,7 @@ export async function fetchServices(locationId?: string | null): Promise<LiveCon
   const { data, error } = await query;
 
   if (error) {
-    return {
-      data: {},
-      sourceTable: null,
-    };
+    throw error;
   }
 
   const groupedServices = sortRows((data as Row[]) ?? []).reduce<ServiceCategoryMap>((categories, row) => {

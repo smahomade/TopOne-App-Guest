@@ -1,15 +1,29 @@
-import { ActivityIndicator, Alert, Animated, AppState, Easing, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, AppState, BackHandler, Easing, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
-import type { Session, User } from '@supabase/supabase-js';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
+import type { User } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import CustomButton from '@/components/CustomButton';
+import LoadProblem from '@/components/LoadProblem';
+import TextLink from '@/components/TextLink';
 import { useRealtimeQuery } from '@/hooks/useRealtimeQuery';
+import { useSession } from '@/hooks/useSession';
 import { fetchLocations } from '@/lib/adminContent';
+import { getErrorText } from '@/lib/errors';
 import { formatMoney } from '@/lib/offers';
-import { clearPendingBooking, savePendingBooking, takePendingBooking } from '@/lib/pendingBooking';
+import {
+	canSendBooking,
+	claimBooking,
+	clearPendingBooking,
+	findPendingBooking,
+	hasPendingBooking,
+	isBookingClaimed,
+	savePendingBooking,
+	unclaimBooking,
+	type PendingBooking,
+} from '@/lib/pendingBooking';
 import { supabase } from '@/lib/supabase';
 
 type Row = Record<string, unknown>;
@@ -27,7 +41,8 @@ type MessageItem = {
 type MessageQueryResult = {
 	conversationClosedById: Record<string, boolean>;
 	messages: MessageItem[];
-	sourceTable: string | null;
+	// Whose messages these are, or null before any have loaded.
+	ownerId: string | null;
 };
 
 type BookingSection = {
@@ -57,6 +72,7 @@ const MESSAGE_TABLES = ['messages'];
 // scripts/closed_conversations.sql); if it's taken out, the server refuses
 // this whole subscription and new messages stop arriving live too.
 const LIVE_TABLES = [...MESSAGE_TABLES, 'conversation_metadata'];
+const NO_MESSAGES: MessageQueryResult = { conversationClosedById: {}, messages: [], ownerId: null };
 const MESSAGE_BODY_KEYS = ['content'];
 const BOOKING_REQUEST_PREFIX = '[BOOKING_REQUEST]';
 const SAVED_LOCATION_KEY = 'topone.currentLocationId';
@@ -71,6 +87,10 @@ function generateUuid() {
 
 		return nextValue.toString(16);
 	});
+}
+
+function getParam(value: string | string[] | undefined): string | undefined {
+	return Array.isArray(value) ? value[0] : value;
 }
 
 function getString(row: Row, keys: string[]): string | null {
@@ -187,64 +207,48 @@ function mapMessages(rows: Row[], userId: string, activeLocationId: string | nul
 }
 
 async function fetchMessagesForUser(userId: string, activeLocationId: string | null): Promise<MessageQueryResult> {
-	let reachableTable: string | null = null;
+	const { data, error } = await supabase
+		.from('messages')
+		.select('id, user_id, sender_is_admin, content, is_read, created_at, conversation_id, location_id')
+		.eq('user_id', userId)
+		.order('created_at', { ascending: true });
 
-	for (const table of MESSAGE_TABLES) {
-		const { data, error: probeError } = await supabase
-			.from(table)
-			.select('id, user_id, sender_is_admin, content, is_read, created_at, conversation_id, location_id')
-			.eq('user_id', userId)
-			.order('created_at', { ascending: true });
+	if (error) {
+		throw error;
+	}
 
-		if (probeError) {
-			continue;
-		}
+	const messages = mapMessages((data as Row[]) ?? [], userId, activeLocationId);
+	const conversationIds = [...new Set(messages
+		.map((message) => message.conversationId)
+		.filter((conversationId): conversationId is string => Boolean(conversationId)))];
+	const conversationClosedById: Record<string, boolean> = {};
 
-		reachableTable = table;
-		const matchedRows = (data as Row[]) ?? [];
-		const mappedMessages = mapMessages(matchedRows, userId, activeLocationId);
-		const conversationIds = [...new Set(mappedMessages
-			.map((message) => message.conversationId)
-			.filter((conversationId): conversationId is string => Boolean(conversationId)))];
-		const conversationClosedById: Record<string, boolean> = {};
+	if (conversationIds.length > 0) {
+		const { data: conversationMetadata, error: metadataError } = await supabase
+			.from('conversation_metadata')
+			.select('conversation_id, closed_at')
+			.in('conversation_id', conversationIds)
+			.not('closed_at', 'is', null);
 
-		if (conversationIds.length > 0) {
-			const { data: conversationMetadata, error: metadataError } = await supabase
-				.from('conversation_metadata')
-				.select('conversation_id, closed_at')
-				.in('conversation_id', conversationIds)
-				.not('closed_at', 'is', null);
+		if (!metadataError) {
+			for (const row of ((conversationMetadata as Row[]) ?? [])) {
+				const conversationId = getString(row, ['conversation_id', 'conversationId']);
+				const closedAt = getString(row, ['closed_at', 'closedAt']);
 
-			if (!metadataError) {
-				for (const row of ((conversationMetadata as Row[]) ?? [])) {
-					const conversationId = getString(row, ['conversation_id', 'conversationId']);
-					const closedAt = getString(row, ['closed_at', 'closedAt']);
-
-					if (conversationId && closedAt) {
-						conversationClosedById[conversationId] = true;
-					}
+				if (conversationId && closedAt) {
+					conversationClosedById[conversationId] = true;
 				}
 			}
 		}
-
-		return {
-			conversationClosedById,
-			messages: mappedMessages,
-			sourceTable: table,
-		};
 	}
 
-	return {
-		conversationClosedById: {},
-		messages: [],
-		sourceTable: reachableTable,
-	};
+	return { conversationClosedById, messages, ownerId: userId };
 }
 
 async function resolveValidLocationId(candidateLocationId: string | null): Promise<string | null> {
 	const { data, error } = await supabase
 		.from('locations')
-		.select('id, is_default, sort_order')
+		.select('id')
 		.order('sort_order', { ascending: true });
 
 	if (error) {
@@ -252,33 +256,15 @@ async function resolveValidLocationId(candidateLocationId: string | null): Promi
 		return candidateLocationId;
 	}
 
-	const rows = (data as Row[]) ?? [];
-
-	if (rows.length === 0) {
-		return candidateLocationId;
-	}
-
-	const locationIds = rows
+	const locationIds = ((data as Row[]) ?? [])
 		.map((row) => getString(row, ['id']))
 		.filter((id): id is string => Boolean(id));
 
-	if (locationIds.length === 0) {
+	if (locationIds.length === 0 || (candidateLocationId && locationIds.includes(candidateLocationId))) {
 		return candidateLocationId;
 	}
 
-	if (candidateLocationId && locationIds.includes(candidateLocationId)) {
-		return candidateLocationId;
-	}
-
-	const defaultLocationId = rows
-		.find((row) => getBoolean(row, ['is_default', 'isDefault'], false))
-		?.id;
-
-	if (typeof defaultLocationId === 'string' && defaultLocationId.trim().length > 0) {
-		return defaultLocationId;
-	}
-
-	return candidateLocationId ?? locationIds[0] ?? null;
+	return locationIds[0];
 }
 
 async function fetchLocationNameById(locationId: string | null): Promise<string | null> {
@@ -299,11 +285,16 @@ async function fetchLocationNameById(locationId: string | null): Promise<string 
 	return getString((data as Row) ?? {}, ['name']);
 }
 
-// Booking requests already being sent. Kept outside the component because
-// signing in can leave two copies of this screen mounted at once (the one
-// under the sign-in screen and the one sign-in opens), and each copy would
-// otherwise send the same request.
-const claimedBookingKeys = new Set<string>();
+/** Whether the salon already has this request: it may have arrived with only the answer lost on the way back. */
+async function isBookingSent(bookingKey: string): Promise<boolean> {
+	const { data, error } = await supabase.from('messages').select('id').eq('id', bookingKey).maybeSingle();
+
+	if (error) {
+		throw error;
+	}
+
+	return data !== null;
+}
 
 /** Whether the salon has closed this conversation, or null if we couldn't check. */
 async function fetchConversationClosed(conversationId: string): Promise<boolean | null> {
@@ -343,10 +334,12 @@ async function fetchBookingContact(user: User): Promise<{ hasPhone: boolean; nam
 	};
 }
 
-async function sendMessageToAdmins(userId: string, messageText: string, conversationId?: string | null, locationId?: string | null) {
+/** `messageId` is for a message that may be tried again: the database takes each id once, so it can't arrive twice. */
+async function sendMessageToAdmins(userId: string, messageText: string, conversationId?: string | null, locationId?: string | null, messageId?: string) {
 	const payload: {
 		content: string;
 		conversation_id?: string;
+		id?: string;
 		is_read: boolean;
 		location_id?: string;
 		sender_is_admin: boolean;
@@ -366,6 +359,10 @@ async function sendMessageToAdmins(userId: string, messageText: string, conversa
 		payload.location_id = locationId;
 	}
 
+	if (messageId) {
+		payload.id = messageId;
+	}
+
 	let lastErrorMessage: string | null = null;
 
 	for (const table of MESSAGE_TABLES) {
@@ -378,7 +375,8 @@ async function sendMessageToAdmins(userId: string, messageText: string, conversa
 
 		const { error } = await supabase.from(table).insert(payload);
 
-		if (!error) {
+		// 23505: this id is already there, so an earlier try did arrive.
+		if (!error || (messageId && error.code === '23505')) {
 			return table;
 		}
 
@@ -597,13 +595,25 @@ function groupMessagesIntoSections(messages: MessageItem[]): BookingSection[] {
 }
 
 const Book = () => {
-	const [session, setSession] = useState<Session | null>(null);
-	const [sessionLoading, setSessionLoading] = useState(true);
+	const { check: checkSession, session, status: sessionStatus } = useSession();
+	const navigation = useNavigation<{ setParams: (params: Partial<Record<keyof PendingBooking, undefined>>) => void }>();
 	const [activeLocationId, setActiveLocationId] = useState<string | null>(null);
 	const [activeLocationName, setActiveLocationName] = useState<string | null>(null);
 	const [hasResolvedSavedLocation, setHasResolvedSavedLocation] = useState(false);
-	const [draftMessage, setDraftMessage] = useState('');
+	// What's typed in each conversation's message box, so words meant for one
+	// can't be sent in another.
+	const [drafts, setDrafts] = useState<Record<string, string>>({});
+	// The message being sent. If it's tried again, by the customer or by the
+	// phone itself after a lost connection, it keeps its ids and can't arrive twice.
+	const outgoingMessageRef = useRef<{ conversationId: string; draftKey: string; messageId: string; text: string } | null>(null);
 	const [sending, setSending] = useState(false);
+	// A booking request that couldn't be sent, how often they've pressed "Send
+	// it now", and which one they've already been told about.
+	const [unsentBookingKey, setUnsentBookingKey] = useState<string | null>(null);
+	const [bookingAttempt, setBookingAttempt] = useState(0);
+	const warnedBookingKeyRef = useRef<string | null>(null);
+	const [hasSavedRequest, setHasSavedRequest] = useState(false);
+	// The conversation to show. A new one opens by itself once it has loaded.
 	const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
 	const flatListRef = useRef<FlatList>(null);
 	const searchParams = useLocalSearchParams<{ bookingDates?: string | string[]; bookingKey?: string | string[]; bookingServices?: string | string[] }>();
@@ -612,11 +622,17 @@ const Book = () => {
 		useCallback(() => {
 			let active = true;
 
-			setHasResolvedSavedLocation(false);
-
 			const loadSavedLocation = async () => {
 				try {
 					const savedLocationId = await AsyncStorage.getItem(SAVED_LOCATION_KEY);
+
+					// Start with the saved one: checking it needs the internet, and
+					// without it that can take a while to fail.
+					if (active && savedLocationId) {
+						setActiveLocationId(savedLocationId);
+						setHasResolvedSavedLocation(true);
+					}
+
 					const nextLocationId = await resolveValidLocationId(savedLocationId);
 
 					if (!active) {
@@ -673,49 +689,21 @@ const Book = () => {
 		};
 	}, [activeLocationId]);
 
-	useEffect(() => {
-		let active = true;
-
-		supabase.auth.getSession().then(({ data: { session: nextSession } }) => {
-			if (!active) {
-				return;
-			}
-
-			setSession(nextSession);
-			setSessionLoading(false);
-		});
-
-		const {
-			data: { subscription },
-		} = supabase.auth.onAuthStateChange((_event, nextSession) => {
-			if (!active) {
-				return;
-			}
-
-			setSession(nextSession);
-			setSessionLoading(false);
-		});
-
-		return () => {
-			active = false;
-			subscription.unsubscribe();
-		};
-	}, []);
-
 	const userId = session?.user?.id ?? null;
 	const enabled = Boolean(userId) && hasResolvedSavedLocation;
 
-	const fetchMessages = useCallback(() => {
-		if (!userId || !hasResolvedSavedLocation) {
-			return Promise.resolve({
-				conversationClosedById: {},
-				messages: [],
-				sourceTable: null,
-			});
-		}
+	// Nothing stays open or half-typed for the next person who signs in.
+	useEffect(() => {
+		setSelectedConversationId(null);
+		setDrafts({});
+		outgoingMessageRef.current = null;
+		setUnsentBookingKey(null);
+	}, [userId]);
 
-		return fetchMessagesForUser(userId, activeLocationId);
-	}, [activeLocationId, hasResolvedSavedLocation, userId]);
+	const fetchMessages = useCallback(
+		() => (userId ? fetchMessagesForUser(userId, activeLocationId) : Promise.resolve(NO_MESSAGES)),
+		[activeLocationId, userId]
+	);
 
 	const {
 		data: messageResult,
@@ -723,40 +711,58 @@ const Book = () => {
 		loading,
 		refreshing,
 		refetch,
+		retry,
 	} = useRealtimeQuery({
 		fetcher: fetchMessages,
-		initialData: {
-			conversationClosedById: {},
-			messages: [],
-			sourceTable: null,
-		},
+		initialData: NO_MESSAGES,
 		tables: LIVE_TABLES,
 		enabled,
+		reloadKey: `${userId}:${activeLocationId}`,
 	});
 
-	const bookingSections = useMemo(() => groupMessagesIntoSections(messageResult.messages), [messageResult.messages]);
+	// Until this customer's own messages load, there are none to show.
+	const hasLoaded = userId !== null && messageResult.ownerId === userId;
+	const { conversationClosedById, messages } = hasLoaded ? messageResult : NO_MESSAGES;
+	const bookingSections = useMemo(() => groupMessagesIntoSections(messages), [messages]);
 	const selectedConversation = useMemo(
 		() => bookingSections.find((section) => section.id === selectedConversationId) ?? null,
 		[bookingSections, selectedConversationId]
 	);
-	const isSelectedConversationClosed = selectedConversation
-		? Boolean(messageResult.conversationClosedById[selectedConversation.id])
-		: false;
-	const bookingKey = Array.isArray(searchParams.bookingKey) ? searchParams.bookingKey[0] : searchParams.bookingKey;
-	const encodedBookingDates = Array.isArray(searchParams.bookingDates) ? searchParams.bookingDates[0] : searchParams.bookingDates;
-	const encodedBookingServices = Array.isArray(searchParams.bookingServices) ? searchParams.bookingServices[0] : searchParams.bookingServices;
+	const openConversationId = selectedConversation?.id ?? null;
+	const isSelectedConversationClosed = openConversationId ? Boolean(conversationClosedById[openConversationId]) : false;
+	const draftKey = openConversationId ?? 'new';
+	const draftMessage = drafts[draftKey] ?? '';
+	const setDraftMessage = (text: string) => setDrafts((current) => ({ ...current, [draftKey]: text }));
 
-	const helperText = useMemo(() => {
-		if (!activeLocationId) {
-			return 'Select a location to view and send messages for that salon.';
-		}
+	// The booking request handed over by the Services tab, or one saved earlier.
+	const bookingKey = getParam(searchParams.bookingKey);
+	const bookingDates = getParam(searchParams.bookingDates);
+	const bookingServices = getParam(searchParams.bookingServices);
+	const request = useMemo<PendingBooking | null>(
+		() => (bookingKey && bookingServices && bookingDates ? { bookingKey, bookingServices, bookingDates } : null),
+		[bookingDates, bookingKey, bookingServices]
+	);
 
-		if (messageResult.sourceTable || loading) {
-			return "Tell the salon what service you want, which day works for you, and any stylist preference. If you miss their reply, we'll email you.";
-		}
+	const helperText =
+		hasResolvedSavedLocation && !activeLocationId && !error
+			? 'Select a location to view and send messages for that salon.'
+			: "Tell the salon what service you want, which day works for you, and any stylist preference. If you miss their reply, we'll email you.";
 
-		return "Your messages couldn't be loaded right now. Check your connection and pull down to try again.";
-	}, [activeLocationId, loading, messageResult.sourceTable]);
+	// Android's Back button closes the open conversation, like the arrow above it.
+	useFocusEffect(
+		useCallback(() => {
+			if (!openConversationId) {
+				return;
+			}
+
+			const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+				setSelectedConversationId(null);
+				return true;
+			});
+
+			return () => subscription.remove();
+		}, [openConversationId])
+	);
 
 	const resolveAndPersistLocation = useCallback(async (preferredLocationId?: string | null) => {
 		const savedLocationId = await AsyncStorage.getItem(SAVED_LOCATION_KEY);
@@ -801,21 +807,6 @@ const Book = () => {
 		return fallbackLocationId;
 	}, [refetch]);
 
-	const markConversationAsRead = useCallback(
-		async (conversationId: string) => {
-			if (!userId) return;
-			await supabase
-				.from('messages')
-				.update({ is_read: true })
-				.eq('user_id', userId)
-				.eq('conversation_id', conversationId)
-				.eq('sender_is_admin', true)
-				.eq('is_read', false);
-			await refetch();
-		},
-		[refetch, userId]
-	);
-
 	// Whether the customer can actually see this screen: it's the open tab and
 	// the app is in the foreground.
 	const isFocused = useIsFocused();
@@ -830,32 +821,48 @@ const Book = () => {
 	// Salon replies in the open conversation have been seen once it's on
 	// screen, including ones that arrive while it's open. Anything left unread
 	// is emailed to the customer (scripts/message_notifications.sql).
-	// Each reply is tried once per opening, so a failed update can't loop.
 	const markedReadIdsRef = useRef(new Set<string>());
 
-	useEffect(() => {
-		markedReadIdsRef.current.clear();
-	}, [selectedConversationId]);
+	// Only the replies on screen: one that hasn't loaded yet hasn't been seen.
+	const markRepliesAsRead = useCallback(
+		async (replyIds: string[]) => {
+			for (const replyId of replyIds) {
+				markedReadIdsRef.current.add(replyId);
+			}
+
+			const { error: updateError } = await supabase
+				.from('messages')
+				.update({ is_read: true })
+				.eq('sender_is_admin', true)
+				.in('id', replyIds);
+
+			// Tried again the next time the messages load or they come back to
+			// this screen, but not straight away, so a failed update can't loop.
+			if (updateError) {
+				for (const replyId of replyIds) {
+					markedReadIdsRef.current.delete(replyId);
+				}
+				return;
+			}
+
+			await refetch();
+		},
+		[refetch]
+	);
 
 	useEffect(() => {
 		if (!selectedConversation || !isFocused || !appActive) {
 			return;
 		}
 
-		const unseenReplies = selectedConversation.messages.filter(
-			(message) => message.senderRole === 'admin' && !message.isRead && !markedReadIdsRef.current.has(message.id)
-		);
+		const unseenReplyIds = selectedConversation.messages
+			.filter((message) => message.senderRole === 'admin' && !message.isRead && !markedReadIdsRef.current.has(message.id))
+			.map((message) => message.id);
 
-		if (unseenReplies.length === 0) {
-			return;
+		if (unseenReplyIds.length > 0) {
+			void markRepliesAsRead(unseenReplyIds);
 		}
-
-		for (const message of unseenReplies) {
-			markedReadIdsRef.current.add(message.id);
-		}
-
-		void markConversationAsRead(selectedConversation.id);
-	}, [appActive, isFocused, markConversationAsRead, selectedConversation]);
+	}, [appActive, isFocused, markRepliesAsRead, selectedConversation]);
 
 	const sendDraftMessage = useCallback(async () => {
 		if (!userId) {
@@ -869,7 +876,7 @@ const Book = () => {
 			return;
 		}
 
-		const isNewGeneralEnquiry = !selectedConversationId;
+		const isNewGeneralEnquiry = !openConversationId;
 
 		if (isNewGeneralEnquiry) {
 			const cooldownKey = `${LAST_GENERAL_ENQUIRY_KEY}:${userId}`;
@@ -894,12 +901,12 @@ const Book = () => {
 			return;
 		}
 
-		if (selectedConversationId) {
+		if (openConversationId) {
 			// What's on screen can be out of date (the salon may have just closed
 			// it), so ask the database, and only fall back to the screen if offline.
 			const isClosed =
-				(await fetchConversationClosed(selectedConversationId)) ??
-				Boolean(messageResult.conversationClosedById[selectedConversationId]);
+				(await fetchConversationClosed(openConversationId)) ??
+				Boolean(conversationClosedById[openConversationId]);
 
 			if (isClosed) {
 				void refetch();
@@ -908,12 +915,24 @@ const Book = () => {
 			}
 		}
 
-		const targetConversationId = selectedConversationId ?? generateUuid();
+		const lastTry = outgoingMessageRef.current;
+		const outgoingMessage =
+			lastTry?.draftKey === draftKey && lastTry.text === trimmedMessage
+				? lastTry
+				: { conversationId: openConversationId ?? generateUuid(), draftKey, messageId: generateUuid(), text: trimmedMessage };
+		const { conversationId: targetConversationId, messageId } = outgoingMessage;
+		outgoingMessageRef.current = outgoingMessage;
+
+		// Anything typed since then stays in the box.
+		const clearDraft = () => {
+			outgoingMessageRef.current = null;
+			setDrafts((current) => (current[draftKey] === draftMessage ? { ...current, [draftKey]: '' } : current));
+		};
 
 		try {
 			setSending(true);
-			await sendMessageToAdmins(userId, trimmedMessage, targetConversationId, targetLocationId);
-			setDraftMessage('');
+			await sendMessageToAdmins(userId, trimmedMessage, targetConversationId, targetLocationId, messageId);
+			clearDraft();
 			setSelectedConversationId(targetConversationId);
 			await refetch();
 
@@ -921,7 +940,7 @@ const Book = () => {
 				await AsyncStorage.setItem(`${LAST_GENERAL_ENQUIRY_KEY}:${userId}`, Date.now().toString());
 			}
 		} catch (sendError) {
-			const message = sendError instanceof Error ? sendError.message : 'Unable to send message.';
+			const message = getErrorText(sendError, 'Unable to send message.');
 
 			if (message.includes('selected salon is no longer valid')) {
 				Alert.alert(
@@ -932,22 +951,21 @@ const Book = () => {
 							text: 'OK',
 							onPress: () => {
 								void (async () => {
-									const recoveredLocationId = await forceResetToAvailableLocation();
-
-									if (!recoveredLocationId) {
-										Alert.alert('Location required', 'Please choose a salon location and try again.');
-										return;
-									}
-
 									try {
 										setSending(true);
-										await sendMessageToAdmins(userId, trimmedMessage, targetConversationId, recoveredLocationId);
-										setDraftMessage('');
+										const recoveredLocationId = await forceResetToAvailableLocation();
+
+										if (!recoveredLocationId) {
+											Alert.alert('Location required', 'Please choose a salon location and try again.');
+											return;
+										}
+
+										await sendMessageToAdmins(userId, trimmedMessage, targetConversationId, recoveredLocationId, messageId);
+										clearDraft();
 										setSelectedConversationId(targetConversationId);
 										await refetch();
 									} catch (retryError) {
-										const retryMessage = retryError instanceof Error ? retryError.message : 'Unable to resend message.';
-										Alert.alert('Message not sent', retryMessage);
+										Alert.alert('Message not sent', getErrorText(retryError, 'Unable to resend message.'));
 									} finally {
 										setSending(false);
 									}
@@ -964,7 +982,7 @@ const Book = () => {
 		} finally {
 			setSending(false);
 		}
-	}, [draftMessage, forceResetToAvailableLocation, messageResult.conversationClosedById, refetch, resolveAndPersistLocation, selectedConversationId, userId]);
+	}, [conversationClosedById, draftKey, draftMessage, forceResetToAvailableLocation, openConversationId, refetch, resolveAndPersistLocation, userId]);
 
 	// The checks above await storage and the network before `sending` is set,
 	// so without this a quick double tap sends the message twice.
@@ -982,27 +1000,47 @@ const Book = () => {
 		}
 	}, [sendDraftMessage]);
 
-	const hasBookingParams = Boolean(bookingKey && encodedBookingServices && encodedBookingDates);
-
 	// Signed out with a booking request: keep it until they've signed in.
 	useEffect(() => {
-		if (sessionLoading || session || !bookingKey || !encodedBookingServices || !encodedBookingDates) {
+		if (sessionStatus !== 'known' || session || !request || isBookingClaimed(request.bookingKey)) {
 			return;
 		}
 
-		void savePendingBooking({ bookingKey, bookingServices: encodedBookingServices, bookingDates: encodedBookingDates });
-	}, [bookingKey, encodedBookingDates, encodedBookingServices, session, sessionLoading]);
+		void savePendingBooking(request);
+	}, [request, session, sessionStatus]);
+
+	// So the signed-out page still mentions it after the app has been closed.
+	useFocusEffect(
+		useCallback(() => {
+			if (session) {
+				setHasSavedRequest(false);
+				return;
+			}
+
+			let active = true;
+
+			void hasPendingBooking().then((isSaved) => {
+				if (active) {
+					setHasSavedRequest(isSaved);
+				}
+			});
+
+			return () => {
+				active = false;
+			};
+		}, [session])
+	);
 
 	// Signed in with a saved request: hand it to the booking effect below.
 	useEffect(() => {
-		if (!userId || hasBookingParams) {
+		if (!userId || sending || (request && canSendBooking(request.bookingKey, userId))) {
 			return;
 		}
 
 		let active = true;
 
 		void (async () => {
-			const pending = await takePendingBooking();
+			const pending = await findPendingBooking();
 
 			if (active && pending) {
 				router.replace({ pathname: '/book', params: pending });
@@ -1012,158 +1050,127 @@ const Book = () => {
 		return () => {
 			active = false;
 		};
-	}, [hasBookingParams, userId]);
+	}, [request, sending, userId]);
+
+	// Once the salon has the request, or the customer has cancelled it.
+	const forgetRequest = useCallback(
+		async (key: string) => {
+			claimBooking(key);
+			setUnsentBookingKey(null);
+			navigation.setParams({ bookingKey: undefined, bookingServices: undefined, bookingDates: undefined });
+			await clearPendingBooking(key);
+		},
+		[navigation]
+	);
+
+	// Who's looking at this screen, or null once they've left it.
+	const viewerIdRef = useRef<string | null>(null);
+
+	useEffect(() => {
+		viewerIdRef.current = isFocused ? userId : null;
+
+		return () => {
+			viewerIdRef.current = null;
+		};
+	}, [isFocused, userId]);
 
 	// Sends the request, but only while the customer is on this screen. This tab
 	// can also be open underneath the sign-in and add-phone screens, where a new
 	// customer's name and number aren't saved yet.
+	//
+	// One that couldn't be sent stays saved. It's tried again whenever their
+	// messages load (so when they come back here, or the internet does), and
+	// when they press "Send it now".
 	useEffect(() => {
-		if (!isFocused || !session || !userId || !bookingKey || !encodedBookingServices || !encodedBookingDates || !hasResolvedSavedLocation) {
+		if (!isFocused || !session || !userId || !request || !hasResolvedSavedLocation || !canSendBooking(request.bookingKey, userId)) {
 			return;
 		}
 
-		if (claimedBookingKeys.has(bookingKey)) {
-			return;
-		}
-
-		let parsedServices: BookingSelection[] = [];
-		let parsedDates: string[] = [];
+		let services: BookingSelection[] = [];
+		let dates: string[] = [];
 
 		try {
-			const rawServices = JSON.parse(encodedBookingServices) as BookingSelection[];
-			parsedServices = Array.isArray(rawServices) ? rawServices : [];
-			const rawDates = JSON.parse(encodedBookingDates) as string[];
-			parsedDates = Array.isArray(rawDates) ? rawDates.filter((value) => typeof value === 'string' && value.trim().length > 0) : [];
+			const rawServices = JSON.parse(request.bookingServices) as BookingSelection[];
+			services = Array.isArray(rawServices) ? rawServices : [];
+			const rawDates = JSON.parse(request.bookingDates) as string[];
+			dates = Array.isArray(rawDates) ? rawDates.filter((value) => typeof value === 'string' && value.trim().length > 0) : [];
 		} catch {
 			Alert.alert('Booking not created', 'The selected services could not be prepared for the booking message.');
-			claimedBookingKeys.add(bookingKey);
-			void router.replace('/book');
+			void forgetRequest(request.bookingKey);
 			return;
 		}
 
-		if (parsedServices.length === 0 || parsedDates.length === 0) {
-			claimedBookingKeys.add(bookingKey);
-			void router.replace('/book');
+		if (services.length === 0 || dates.length === 0) {
+			void forgetRequest(request.bookingKey);
 			return;
 		}
 
-		const savedBooking = { bookingKey, bookingServices: encodedBookingServices, bookingDates: encodedBookingDates };
-		let active = true;
+		const keepForLater = (owner?: string) => {
+			unclaimBooking(request.bookingKey);
+			return savePendingBooking(request, owner);
+		};
+
+		claimBooking(request.bookingKey);
+		setSending(true);
 
 		void (async () => {
-			let contact: Awaited<ReturnType<typeof fetchBookingContact>>;
-
 			try {
-				contact = await fetchBookingContact(session.user);
-			} catch {
-				if (active) {
-					void savePendingBooking(savedBooking);
-					Alert.alert('Booking not sent yet', "We couldn't check your details. Check your connection, then open Messages again to send your request.");
-				}
-				return;
-			}
+				const contact = await fetchBookingContact(session.user);
 
-			// Checked again after the wait: this screen may have been left, or its
-			// other copy may have sent the request.
-			if (!active || claimedBookingKeys.has(bookingKey)) {
-				return;
-			}
-
-			// No number yet. The add-phone screen asks for it, then comes back here
-			// with the saved request. The tabs ask too (hooks/useRequirePhoneNumber.ts),
-			// but not after signing in on the Profile tab.
-			if (!contact.hasPhone) {
-				await savePendingBooking(savedBooking);
-				router.replace('/add-phone');
-				return;
-			}
-
-			claimedBookingKeys.add(bookingKey);
-			void clearPendingBooking();
-			const bookingMessage = buildBookingRequestMessage(contact.name, parsedServices, parsedDates);
-
-			try {
-				const targetLocationId = await resolveAndPersistLocation();
-
-				if (!targetLocationId) {
-					claimedBookingKeys.delete(bookingKey);
-					Alert.alert('Location required', 'Please choose a salon location before creating a booking request.');
+				// They left this screen, or signed out, during the wait.
+				if (viewerIdRef.current !== userId) {
+					await keepForLater();
 					return;
 				}
 
-				if (messageResult.conversationClosedById[bookingKey]) {
-					Alert.alert('Conversation closed', 'This booking conversation is closed. Please create a new booking request.');
-					void router.replace('/book');
+				// No number yet. The add-phone screen asks for it, then comes back here
+				// with the saved request. The tabs ask too (hooks/useRequirePhoneNumber.ts),
+				// but not after signing in on the Profile tab.
+				if (!contact.hasPhone) {
+					await keepForLater();
+					router.replace('/add-phone');
 					return;
 				}
 
-				setSending(true);
-				await sendMessageToAdmins(userId, bookingMessage, bookingKey, targetLocationId);
-				await refetch();
-				setSelectedConversationId(bookingKey);
-			} catch (sendError) {
-				claimedBookingKeys.delete(bookingKey);
-				const message = sendError instanceof Error ? sendError.message : 'Unable to send booking request.';
+				// Saved until the salon has it, in case the app is closed half-way.
+				await savePendingBooking(request, userId);
 
-				if (message.includes('selected salon is no longer valid')) {
-					Alert.alert(
-						'Location updated',
-						'This salon was removed. Press OK and we will switch to an available salon and resend your booking request.',
-						[
-							{
-								text: 'OK',
-								onPress: () => {
-									void (async () => {
-										const recoveredLocationId = await forceResetToAvailableLocation();
+				if (!(await isBookingSent(request.bookingKey))) {
+					const targetLocationId = await resolveAndPersistLocation();
 
-										if (!recoveredLocationId) {
-											Alert.alert('Location required', 'Please choose a salon location and try again.');
-											return;
-										}
+					if (!targetLocationId) {
+						throw new Error('Please choose a salon location first.');
+					}
 
-										try {
-											setSending(true);
-											await sendMessageToAdmins(userId, bookingMessage, bookingKey, recoveredLocationId);
-											await refetch();
-											setSelectedConversationId(bookingKey);
-										} catch (retryError) {
-											const retryMessage = retryError instanceof Error ? retryError.message : 'Unable to resend booking request.';
-											Alert.alert('Booking not created', retryMessage);
-										} finally {
-											setSending(false);
-											void router.replace('/book');
-										}
-									})();
-								},
-							},
-						],
-						{ cancelable: true }
+					await sendMessageToAdmins(
+						userId,
+						buildBookingRequestMessage(contact.name, services, dates),
+						request.bookingKey,
+						targetLocationId,
+						request.bookingKey
 					);
-					return;
 				}
 
-				Alert.alert('Booking not created', message);
-				return;
+				setSelectedConversationId(request.bookingKey);
+				await forgetRequest(request.bookingKey);
+				await refetch();
+			} catch (sendError) {
+				// It's this customer's now, so it's never sent for the next one to sign in.
+				await keepForLater(userId);
+				setUnsentBookingKey(request.bookingKey);
+
+				if (warnedBookingKeyRef.current !== request.bookingKey) {
+					warnedBookingKeyRef.current = request.bookingKey;
+					Alert.alert(
+						'Booking not sent yet',
+						`${getErrorText(sendError, 'Something went wrong.')}\n\nWe've kept your request, so there's no need to start again.`
+					);
+				}
 			} finally {
 				setSending(false);
-				void router.replace('/book');
 			}
 		})();
-
-		return () => {
-			active = false;
-		};
-	}, [bookingKey, encodedBookingDates, encodedBookingServices, forceResetToAvailableLocation, hasResolvedSavedLocation, isFocused, messageResult.conversationClosedById, refetch, resolveAndPersistLocation, session, userId]);
-
-	useEffect(() => {
-		if (!selectedConversationId) {
-			return;
-		}
-
-		if (!bookingSections.some((section) => section.id === selectedConversationId)) {
-			setSelectedConversationId(null);
-		}
-	}, [bookingSections, selectedConversationId]);
+	}, [bookingAttempt, forgetRequest, hasResolvedSavedLocation, isFocused, messageResult, refetch, request, resolveAndPersistLocation, session, userId]);
 
 	const newestHighlight = useRef(new Animated.Value(0)).current;
 
@@ -1185,27 +1192,33 @@ const Book = () => {
 		outputRange: ['rgba(26, 24, 23, 0.25)', 'rgba(26, 24, 23, 1)'],
 	});
 
-	if (sessionLoading) {
+	if (!session && sessionStatus !== 'known') {
 		return (
 			<SafeAreaView edges={['top']} className="flex-1 items-center justify-center bg-cream" style={{ backgroundColor: '#F4F1EC' }}>
-				<ActivityIndicator size="large" color="#1A1817" />
+				{sessionStatus === 'failed' ? (
+					<LoadProblem title="Your messages couldn't be loaded" onRetry={checkSession} />
+				) : (
+					<ActivityIndicator size="large" color="#1A1817" />
+				)}
 			</SafeAreaView>
 		);
 	}
 
 	if (!session) {
+		const isRequestWaiting = (request !== null && !isBookingClaimed(request.bookingKey)) || hasSavedRequest;
+
 		return (
 			<SafeAreaView edges={['top']} className="flex-1 bg-cream" style={{ backgroundColor: '#F4F1EC' }}>
 				<View className="flex-1 px-4 pb-8 pt-3">
 					<View className="rounded-3xl border border-line bg-card px-5 py-6">
 						<Text className="font-display text-[28px] text-ink">Messages</Text>
 						<Text className="mt-3 font-pregular text-sm text-muted">
-							{hasBookingParams
+							{isRequestWaiting
 								? "Your booking request is saved. Sign in and we'll send it to the salon."
 								: 'Sign in to message the salon, ask for a booking, and receive replies from the salon team.'}
 						</Text>
 						<CustomButton
-							title={hasBookingParams ? 'Sign In To Send Request' : 'Sign In To Message'}
+							title={isRequestWaiting ? 'Sign In To Send Request' : 'Sign In To Message'}
 							handlePress={() => router.push('/sign-in')}
 							containerStyles="mt-6"
 							textStyles=""
@@ -1239,7 +1252,7 @@ const Book = () => {
 							<View style={{ flex: 1, alignItems: 'center' }}>
 								<Text className="font-psemibold text-base text-ink">{activeLocationName ?? 'Top One'}</Text>
 								{isSelectedConversationClosed ? (
-									<Text className="font-pregular text-[11px] text-red-200">Conversation closed</Text>
+									<Text className="font-pregular text-[11px] text-[#B3261E]">Conversation closed</Text>
 								) : (
 									<Text className="font-pregular text-[11px] text-muted">Salon</Text>
 								)}
@@ -1253,8 +1266,29 @@ const Book = () => {
 							<Text className="mt-2 font-pregular text-sm text-muted">{helperText}</Text>
 						</View>
 					)}
-					{error ? <Text className="mt-2 font-pregular text-sm text-red-300">{error}</Text> : null}
+					{error && hasLoaded ? <Text className="mt-2 font-pregular text-sm text-[#B3261E]">{error}</Text> : null}
 				</View>
+
+				{request && unsentBookingKey === request.bookingKey ? (
+					<View className="mx-4 mt-4 rounded-3xl border border-line bg-card px-4 pb-2 pt-4">
+						<Text className="font-psemibold text-base text-ink">Your booking request hasn't been sent yet</Text>
+						<Text className="mt-1 font-pregular text-sm text-muted">
+							We've kept it here, and we'll keep trying while this page is open.
+						</Text>
+						<CustomButton
+							title={sending ? 'Sending...' : 'Send it now'}
+							handlePress={() => {
+								warnedBookingKeyRef.current = null;
+								setBookingAttempt((attempt) => attempt + 1);
+							}}
+							containerStyles="mt-4"
+							isLoading={sending}
+						/>
+						<View className="items-center">
+							<TextLink label="Cancel this request" onPress={() => void forgetRequest(request.bookingKey)} sizeClassName="text-sm" />
+						</View>
+					</View>
+				) : null}
 
 				{selectedConversation ? (
 					<FlatList
@@ -1349,8 +1383,8 @@ const Book = () => {
 										<Text className="mt-1 font-pregular text-xs text-muted">
 											{section.type === 'booking' ? 'Booking request conversation' : 'General conversation'}
 										</Text>
-										{messageResult.conversationClosedById[section.id] ? (
-											<Text className="mt-2 font-psemibold text-xs uppercase tracking-wider text-red-200">Closed conversation</Text>
+										{conversationClosedById[section.id] ? (
+											<Text className="mt-2 font-psemibold text-xs uppercase tracking-wider text-[#B3261E]">Closed conversation</Text>
 										) : null}
 										{section.bookingServicesSummary ? (
 											<>
@@ -1383,27 +1417,33 @@ const Book = () => {
 													<Text style={{ fontFamily: 'DMSans-Bold', fontSize: 11, color: '#F4F1EC' }}>{unreadCount}</Text>
 												</View>
 											) : (
-												<Text className="mt-3 font-pregular text-[11px] text-muted">{section.messages.length} msgs</Text>
+												<Text className="mt-3 font-pregular text-[11px] text-muted">
+													{section.messages.length === 1 ? '1 message' : `${section.messages.length} messages`}
+												</Text>
 											);
 										})()}
 									</View>
 								</View>
 							</Pressable>
 						)}
-						ListEmptyComponent={() => (
-							<View className="flex-1 items-center justify-center rounded-3xl border border-line bg-card px-5 py-8">
-								{loading ? (
-									<ActivityIndicator size="small" color="#1A1817" />
-								) : (
-									<>
-										<Text className="font-psemibold text-lg text-ink">No conversations yet</Text>
-										<Text className="mt-2 text-center font-pregular text-sm text-muted">
-											Select services in the Services tab, then book them to create a new conversation here.
-										</Text>
-									</>
-								)}
-							</View>
-						)}
+						ListEmptyComponent={
+							!hasLoaded && error && !loading ? (
+								<LoadProblem title="Your messages couldn't be loaded" onRetry={retry} />
+							) : (
+								<View className="flex-1 items-center justify-center rounded-3xl border border-line bg-card px-5 py-8">
+									{!hasLoaded || (sending && request) ? (
+										<ActivityIndicator size="small" color="#1A1817" />
+									) : (
+										<>
+											<Text className="font-psemibold text-lg text-ink">No conversations yet</Text>
+											<Text className="mt-2 text-center font-pregular text-sm text-muted">
+												Select services in the Services tab, then book them to create a new conversation here.
+											</Text>
+										</>
+									)}
+								</View>
+							)
+						}
 					/>
 				)}
 

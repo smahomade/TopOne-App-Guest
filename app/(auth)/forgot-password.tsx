@@ -7,6 +7,7 @@ import CustomButton from '../../components/CustomButton';
 import HelpButton from '../../components/HelpButton';
 import TextLink from '../../components/TextLink';
 import { images } from '../../constants';
+import { getErrorText } from '../../lib/errors';
 import { supabase } from '../../lib/supabase';
 import SalonLogo from '../../components/SalonLogo';
 
@@ -36,7 +37,7 @@ const ForgotPassword = () => {
     });
 
     if (error) {
-      Alert.alert('Reset failed', error.message);
+      Alert.alert('Reset failed', getErrorText(error, 'Please try again.'));
     } else {
       Alert.alert(
         'Check your email',

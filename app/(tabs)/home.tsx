@@ -10,6 +10,7 @@ import { isOfferOver, readOffer, type Offer } from '@/lib/offers';
 import { completeTutorialStep, setTutorialText, tutorialBlocksBack, tutorialRef, useTutorialStep } from '@/lib/tutorial';
 import { icons, images } from '../../constants';
 import { supabase } from '../../lib/supabase';
+import LoadProblem from '../../components/LoadProblem';
 import SalonLogo from '../../components/SalonLogo';
 import TutorialLayer from '../../components/TutorialLayer';
 
@@ -27,6 +28,13 @@ type Banner = {
   title: string;
 };
 
+type BannerResult = {
+  banners: Banner[];
+  // The salon they're for (null for every salon), or undefined before any have loaded
+  locationId: string | null | undefined;
+};
+
+const NO_BANNERS: Banner[] = [];
 const SAVED_LOCATION_KEY = 'topone.currentLocationId';
 const NEW_PROMOTION_WINDOW_DAYS = 7;
 const NEW_PROMOTION_WINDOW_MS = NEW_PROMOTION_WINDOW_DAYS * 24 * 60 * 60 * 1000;
@@ -175,41 +183,21 @@ const BannerCard = ({ banner, imageSource, index, isNewPromotion, onPress, testI
 };
 
 const Home = () => {
+  const [userId, setUserId] = useState<string | null>(null);
   // null while signed out (or before the profile loads)
   const [userName, setUserName] = useState<string | null>(null);
   const [selectedBanner, setSelectedBanner] = useState<Banner | null>(null);
   const [savedLocationId, setSavedLocationId] = useState<string | null>(null);
   const [hasResolvedSavedLocation, setHasResolvedSavedLocation] = useState(false);
-  const [resolvedBannerLocationId, setResolvedBannerLocationId] = useState<string | null>(null);
   const tutorialStep = useTutorialStep();
   const isTutorialRunning = tutorialStep !== null;
 
-  const fallbackBanners: Banner[] = [
-    {
-      created_at: null,
-      description: 'Fast book your appointment by clicking here',
-      id: 'fallback-banner-1',
-      image_url: null,
-      long_description: 'Use the services page to choose what you want, then create a booking request and wait for the admin team to confirm it with you.',
-      location_id: null,
-      sort_order: 1,
-      text_align: 'left',
-      title: 'Book Appointment?',
-    },
-    {
-      created_at: null,
-      description: 'Browse the latest work and salon updates.',
-      id: 'fallback-banner-2',
-      image_url: null,
-      long_description: 'Open the collection page to explore work from different years and stay up to date with new salon content.',
-      location_id: null,
-      sort_order: 2,
-      text_align: 'right',
-      title: 'Latest Collection',
-    },
-  ];
-
-  const { data: locationResult } = useRealtimeQuery({
+  const {
+    data: locationResult,
+    error: locationsError,
+    loading: areLocationsLoading,
+    retry: retryLocations,
+  } = useRealtimeQuery({
     fetcher: fetchLocations,
     initialData: {
       data: [],
@@ -260,7 +248,7 @@ const Home = () => {
     }
   }, [activeLocationId, hasResolvedSavedLocation, locationResult.sourceTable, savedLocationId]);
 
-  const fetchBranchBanners = useCallback(async () => {
+  const fetchBranchBanners = useCallback(async (): Promise<BannerResult> => {
     let query = supabase
       .from('banners')
       .select('*')
@@ -290,26 +278,33 @@ const Home = () => {
       title: banner.title ?? 'Banner',
     }));
 
-    setResolvedBannerLocationId(activeLocationId);
-
-    return mappedBanners;
+    return { banners: mappedBanners, locationId: activeLocationId };
   }, [activeLocationId]);
 
   const {
-    data: banners,
+    data: bannerResult,
+    error: bannersError,
     loading: bannersLoading,
     refreshing: bannersRefreshing,
     refetch: refetchBanners,
-  } = useRealtimeQuery({
+    retry: retryBanners,
+  } = useRealtimeQuery<BannerResult>({
     fetcher: fetchBranchBanners,
     enabled: hasResolvedLocationContext,
-    initialData: fallbackBanners,
+    initialData: { banners: NO_BANNERS, locationId: undefined },
     reloadKey: activeLocationId ?? 'no-location',
-    refreshOnFocus: false,
     tables: ['banners'],
   });
+  const haveLocationsLoaded = locationResult.sourceTable !== null;
+  // Once loaded, offers stay on screen while newer ones load, or when they can't.
+  const hasBanners = haveLocationsLoaded && bannerResult.locationId === activeLocationId;
+  const hasLoadFailed = haveLocationsLoaded
+    ? !hasBanners && bannersError !== null && !bannersLoading
+    : locationsError !== null && !areLocationsLoading;
+  const isBannerLoading = !hasBanners && !hasLoadFailed;
+  const visibleBanners = hasBanners ? bannerResult.banners : NO_BANNERS;
   const newestPromotionId = useMemo(() => {
-    const newestBanner = banners.reduce<Banner | null>((currentNewest, banner) => {
+    const newestBanner = visibleBanners.reduce<Banner | null>((currentNewest, banner) => {
       if (!banner.created_at) {
         return currentNewest;
       }
@@ -344,9 +339,7 @@ const Home = () => {
     }
 
     return Date.now() - newestBannerTime <= NEW_PROMOTION_WINDOW_MS ? newestBanner.id : null;
-  }, [banners]);
-  const isBannerLoading = !hasResolvedLocationContext || bannersLoading || resolvedBannerLocationId !== activeLocationId;
-  const visibleBanners = isBannerLoading ? [] : banners;
+  }, [visibleBanners]);
   const selectedOffer = selectedBanner?.offer ?? null;
   const firstOfferId = visibleBanners.find((banner) => banner.offer)?.id ?? null;
 
@@ -367,10 +360,6 @@ const Home = () => {
   useFocusEffect(
     useCallback(() => {
       let isActive = true;
-
-      // Prevent stale banner rendering while we resolve the latest saved salon.
-      setHasResolvedSavedLocation(false);
-      setResolvedBannerLocationId(null);
 
       const loadSavedLocation = async () => {
         try {
@@ -399,30 +388,13 @@ const Home = () => {
   );
 
   useEffect(() => {
-    const fetchUserName = async (userId: string) => {
-      const { data } = await supabase
-        .from('profiles')
-        .select('first_name')
-        .eq('id', userId)
-        .single();
-
-      if (data?.first_name) {
-        setUserName(data.first_name);
-      }
-    };
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        void fetchUserName(session.user.id);
-      }
-    });
-
+    // Also says who's signed in already, as soon as it's listening.
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        void fetchUserName(session.user.id);
-      } else {
+      setUserId(session?.user.id ?? null);
+
+      if (!session) {
         setUserName(null);
       }
     });
@@ -431,6 +403,31 @@ const Home = () => {
       subscription.unsubscribe();
     };
   }, []);
+
+  // Read each time this page opens, as they can change their name in Profile.
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) {
+        return;
+      }
+
+      let isActive = true;
+
+      const loadUserName = async () => {
+        const { data } = await supabase.from('profiles').select('first_name').eq('id', userId).maybeSingle();
+
+        if (isActive && data?.first_name) {
+          setUserName(data.first_name);
+        }
+      };
+
+      void loadUserName();
+
+      return () => {
+        isActive = false;
+      };
+    }, [userId])
+  );
 
   // Opens the Services page on the services this offer covers.
   const handleBookOffer = (offer: Offer) => {
@@ -531,20 +528,27 @@ const Home = () => {
 
           </View>
         }
-        ListEmptyComponent={() => (
-          <View className="px-4 py-6">
-            {isBannerLoading ? (
-              <>
-                <View className="mb-4 h-[180px] rounded-2xl border border-line bg-card" />
-                <View className="h-[180px] rounded-2xl border border-line bg-card" />
-              </>
-            ) : (
-              <Text className="text-center font-pregular text-sm text-muted">
-                {currentLocation ? `No home updates published for ${currentLocation.name} yet.` : 'No home updates published yet.'}
-              </Text>
-            )}
-          </View>
-        )}
+        ListEmptyComponent={
+          hasLoadFailed ? (
+            <LoadProblem
+              title="The salon's offers couldn't be loaded"
+              onRetry={haveLocationsLoaded ? retryBanners : retryLocations}
+            />
+          ) : (
+            <View className="px-4 py-6">
+              {isBannerLoading ? (
+                <>
+                  <View className="mb-4 h-[180px] rounded-2xl border border-line bg-card" />
+                  <View className="h-[180px] rounded-2xl border border-line bg-card" />
+                </>
+              ) : (
+                <Text className="text-center font-pregular text-sm text-muted">
+                  {currentLocation ? `No home updates published for ${currentLocation.name} yet.` : 'No home updates published yet.'}
+                </Text>
+              )}
+            </View>
+          )
+        }
       />
 
       <Modal
@@ -568,7 +572,7 @@ const Home = () => {
             {selectedBanner ? (
               <>
                 <Image
-                  source={getBannerSource(selectedBanner, banners.findIndex((banner) => banner.id === selectedBanner.id))}
+                  source={getBannerSource(selectedBanner, visibleBanners.findIndex((banner) => banner.id === selectedBanner.id))}
                   style={{ width: '100%', height: 220 }}
                   resizeMode="cover"
                 />

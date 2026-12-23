@@ -1,8 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// A booking request a guest put together before signing in. It's kept on the
-// phone so it survives the sign-in (and sign-up plus email confirmation) and
-// is sent once they're signed in, instead of being lost at the sign-in wall.
+import { supabase } from './supabase';
+
+// Booking requests the salon hasn't received yet. They're kept on the phone so
+// they survive signing in (and signing up plus email confirmation), a lost
+// connection, and the app being closed.
 
 const STORAGE_KEY = 'pendingBookingRequest';
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -13,49 +15,116 @@ export type PendingBooking = {
 	bookingDates: string;
 };
 
-export async function savePendingBooking(booking: PendingBooking): Promise<void> {
-	await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ ...booking, savedAt: Date.now() }));
+type SavedBooking = PendingBooking & {
+	// The customer it's for. A guest's has none, and goes to whoever signs in next.
+	owner?: string;
+	savedAt: number;
+};
+
+// Requests that are being sent or have been sent, and who the others are for.
+// Kept outside the Messages screen because signing in can leave two copies of
+// it open at once (the one under the sign-in screen and the one sign-in opens).
+// Each copy would otherwise send the same request, or keep it and send it again
+// for the next person who signs in on this phone.
+const claimedKeys = new Set<string>();
+const ownersByKey = new Map<string, string>();
+
+export function claimBooking(bookingKey: string): void {
+	claimedKeys.add(bookingKey);
+}
+
+/** Lets a request that couldn't be sent be tried again. */
+export function unclaimBooking(bookingKey: string): void {
+	claimedKeys.delete(bookingKey);
+}
+
+export function isBookingClaimed(bookingKey: string): boolean {
+	return claimedKeys.has(bookingKey);
+}
+
+/** Whether a request is still to be sent, and is this customer's to send. */
+export function canSendBooking(bookingKey: string, userId: string): boolean {
+	return !claimedKeys.has(bookingKey) && (ownersByKey.get(bookingKey) ?? userId) === userId;
+}
+
+async function readSavedBookings(): Promise<SavedBooking[]> {
+	try {
+		const saved: unknown = JSON.parse((await AsyncStorage.getItem(STORAGE_KEY)) ?? '[]');
+
+		return (Array.isArray(saved) ? saved : []).filter(
+			(booking) =>
+				typeof booking?.bookingKey === 'string' &&
+				typeof booking.bookingServices === 'string' &&
+				typeof booking.bookingDates === 'string' &&
+				typeof booking.savedAt === 'number' &&
+				Date.now() - booking.savedAt <= MAX_AGE_MS
+		);
+	} catch {
+		return [];
+	}
+}
+
+/** Keeps a request until it's sent. `owner` is the signed-in customer it's for. */
+export async function savePendingBooking(booking: PendingBooking, owner?: string): Promise<void> {
+	if (owner) {
+		ownersByKey.set(booking.bookingKey, owner);
+	}
+
+	const saved = await readSavedBookings();
+	const next: SavedBooking = {
+		...booking,
+		owner: ownersByKey.get(booking.bookingKey),
+		savedAt: saved.find(({ bookingKey }) => bookingKey === booking.bookingKey)?.savedAt ?? Date.now(),
+	};
+	const others = saved.filter(
+		(other) =>
+			other.bookingKey !== next.bookingKey &&
+			// The same request made again, because the first one hadn't gone, replaces it.
+			(other.bookingServices !== next.bookingServices ||
+				other.bookingDates !== next.bookingDates ||
+				other.owner !== next.owner)
+	);
+
+	await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify([...others, next]));
+}
+
+/** Called once the salon has a request, or it can't ever be sent. */
+export async function clearPendingBooking(bookingKey: string): Promise<void> {
+	const others = (await readSavedBookings()).filter((other) => other.bookingKey !== bookingKey);
+
+	await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(others));
 }
 
 async function readPendingBooking(): Promise<PendingBooking | null> {
-	const raw = await AsyncStorage.getItem(STORAGE_KEY);
+	const waiting = (await readSavedBookings()).filter(({ bookingKey }) => !claimedKeys.has(bookingKey));
 
-	if (!raw) {
+	if (waiting.length === 0) {
 		return null;
 	}
 
-	try {
-		const parsed = JSON.parse(raw);
-		const isValid =
-			typeof parsed?.bookingKey === 'string' &&
-			typeof parsed?.bookingServices === 'string' &&
-			typeof parsed?.bookingDates === 'string' &&
-			typeof parsed?.savedAt === 'number' &&
-			Date.now() - parsed.savedAt <= MAX_AGE_MS;
+	const {
+		data: { session },
+	} = await supabase.auth.getSession();
+	const found = waiting.find(({ owner }) => !owner || owner === session?.user.id);
 
-		if (!isValid) {
-			await AsyncStorage.removeItem(STORAGE_KEY);
-			return null;
-		}
-
-		return {
-			bookingKey: parsed.bookingKey,
-			bookingServices: parsed.bookingServices,
-			bookingDates: parsed.bookingDates,
-		};
-	} catch {
-		await AsyncStorage.removeItem(STORAGE_KEY);
+	if (!found) {
 		return null;
 	}
+
+	if (found.owner) {
+		ownersByKey.set(found.bookingKey, found.owner);
+	}
+
+	return {
+		bookingKey: found.bookingKey,
+		bookingServices: found.bookingServices,
+		bookingDates: found.bookingDates,
+	};
 }
 
+/** Whether a request is waiting for whoever is signed in, or a guest's if nobody is. */
 export async function hasPendingBooking(): Promise<boolean> {
 	return (await readPendingBooking()) !== null;
-}
-
-/** Called when a request starts sending, so a saved copy isn't sent again. */
-export async function clearPendingBooking(): Promise<void> {
-	await AsyncStorage.removeItem(STORAGE_KEY);
 }
 
 // The Messages tab picks up a saved request as soon as a session appears. A Google
@@ -74,17 +143,10 @@ export function releasePendingBooking(): void {
 	isHeld = false;
 }
 
-/** Returns the saved request and removes it, so it's only sent once. */
-export async function takePendingBooking(): Promise<PendingBooking | null> {
-	if (isHeld) {
-		return null;
-	}
-
-	const booking = await readPendingBooking();
-
-	if (booking) {
-		await AsyncStorage.removeItem(STORAGE_KEY);
-	}
-
-	return booking;
+/**
+ * Returns the request to send next. It stays saved until the salon has it
+ * (clearPendingBooking), so it isn't lost if the sending fails.
+ */
+export async function findPendingBooking(): Promise<PendingBooking | null> {
+	return isHeld ? null : readPendingBooking();
 }

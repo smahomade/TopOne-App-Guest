@@ -47,6 +47,7 @@ const Location = () => {
 
   const {
     data: locationResult,
+    error,
     loading,
     refreshing,
     refetch,
@@ -104,6 +105,11 @@ const Location = () => {
 
   const saveCurrentLocation = async (location: LocationCard) => {
     setCurrentLocationId(location.id);
+
+    // The stand-in shown until the real salons load isn't one to remember.
+    if (!locationResult.sourceTable) {
+      return;
+    }
 
     try {
       await AsyncStorage.setItem(SAVED_LOCATION_KEY, location.id);
@@ -283,6 +289,11 @@ const Location = () => {
                 Current location:{' '}
                 <Text className="font-psemibold text-ink">{currentLocation?.name ?? 'Not selected'}</Text>
               </Text>
+              {error && !loading && !locationResult.sourceTable ? (
+                <Text className="mt-2 font-pregular text-sm text-[#B3261E]">
+                  The phone number and opening hours couldn't be loaded. Check your internet connection, then pull down to try again.
+                </Text>
+              ) : null}
             </View>
           </View>
         }
