@@ -193,6 +193,7 @@ export default function Account({ session }: { session: Session }) {
         value={firstName}
         handleChangeText={setFirstName}
         placeholder="Enter your first name"
+        autoCapitalize="words"
         OtherStyles="mt-5"
         titleColor="text-muted"
         hasError={showNameError}
@@ -207,6 +208,7 @@ export default function Account({ session }: { session: Session }) {
         value={lastName}
         handleChangeText={setLastName}
         placeholder="Enter your last name"
+        autoCapitalize="words"
         OtherStyles="mt-5"
         titleColor="text-muted"
       />

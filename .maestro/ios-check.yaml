@@ -74,7 +74,7 @@ name: iPhone signed-out check
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: 05-calendar
-- tapOn: "›"
+- tapOn: "Next month"
 - tapOn: "15"
 - runFlow:
     when:

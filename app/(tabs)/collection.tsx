@@ -145,6 +145,8 @@ const Collection = () => {
         <View className="flex-row items-center justify-between px-4 pb-3">
           {activeBundle ? (
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Back"
               onPress={() => setSelectedBundle(null)}
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             >

@@ -729,6 +729,7 @@ const Book = () => {
 		[bookingSections, selectedConversationId]
 	);
 	const openConversationId = selectedConversation?.id ?? null;
+	const newestFirst = useMemo(() => [...(selectedConversation?.messages ?? [])].reverse(), [selectedConversation]);
 	const isSelectedConversationClosed = openConversationId ? Boolean(conversationClosedById[openConversationId]) : false;
 	const draftKey = openConversationId ?? 'new';
 	const draftMessage = drafts[draftKey] ?? '';
@@ -923,6 +924,8 @@ const Book = () => {
 		const { conversationId: targetConversationId, messageId } = outgoingMessage;
 		outgoingMessageRef.current = outgoingMessage;
 
+		const showNewestMessage = () => flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+
 		// Anything typed since then stays in the box.
 		const clearDraft = () => {
 			outgoingMessageRef.current = null;
@@ -935,6 +938,7 @@ const Book = () => {
 			clearDraft();
 			setSelectedConversationId(targetConversationId);
 			await refetch();
+			showNewestMessage();
 
 			if (isNewGeneralEnquiry) {
 				await AsyncStorage.setItem(`${LAST_GENERAL_ENQUIRY_KEY}:${userId}`, Date.now().toString());
@@ -964,6 +968,7 @@ const Book = () => {
 										clearDraft();
 										setSelectedConversationId(targetConversationId);
 										await refetch();
+										showNewestMessage();
 									} catch (retryError) {
 										Alert.alert('Message not sent', getErrorText(retryError, 'Unable to resend message.'));
 									} finally {
@@ -1243,6 +1248,8 @@ const Book = () => {
 					{selectedConversation ? (
 						<View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
 							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Back"
 								onPress={() => setSelectedConversationId(null)}
 								hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
 								style={{ width: 38, height: 38, borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E4DDD3', alignItems: 'center', justifyContent: 'center' }}
@@ -1293,13 +1300,15 @@ const Book = () => {
 				{selectedConversation ? (
 					<FlatList
 						ref={flatListRef}
-						data={selectedConversation.messages}
+						// Each conversation starts at its own newest message.
+						key={selectedConversation.id}
+						// Upside down, so the newest message stays in view when the
+						// keyboard opens or another one arrives.
+						inverted
+						data={newestFirst}
 						keyExtractor={(item) => item.id}
-						contentContainerStyle={{ flexGrow: 1, padding: 16 }}
-						refreshing={refreshing}
-						onRefresh={refetch}
-						onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
-						onLayout={() => flatListRef.current?.scrollToEnd({ animated: false })}
+						// flex-end is the top here: a short conversation starts at the top.
+						contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', padding: 16 }}
 						renderItem={({ item }) => {
 							const isClientMessage = item.senderRole === 'client';
 							const bookingDetails = item.body.includes(BOOKING_REQUEST_PREFIX) ? parseBookingRequest(item.body) : null;
@@ -1463,6 +1472,8 @@ const Book = () => {
                                                         />
                                                 )}
                                                 <Pressable
+                                                        accessibilityRole="button"
+                                                        accessibilityLabel="Send message"
                                                         onPress={handleSendMessage}
                                                         disabled={isSelectedConversationClosed || sending || draftMessage.trim().length === 0}
                                                         style={{ marginLeft: 8, width: 36, height: 36, borderRadius: 999, backgroundColor: isSelectedConversationClosed || sending || draftMessage.trim().length === 0 ? '#E4DDD3' : '#1A1817', alignItems: 'center', justifyContent: 'center' }}
