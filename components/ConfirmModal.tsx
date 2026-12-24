@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, ScrollView, View, Text, TextInput, TouchableOpacity } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CustomButton from './CustomButton';
 import AvoidKeyboard from './AvoidKeyboard';
 
@@ -31,6 +32,7 @@ const ConfirmModal = ({
   onCancel,
 }: ConfirmModalProps) => {
   const [typedWord, setTypedWord] = useState('');
+  const { top } = useSafeAreaInsets();
 
   // Starts empty every time it opens.
   useEffect(() => {
@@ -45,10 +47,11 @@ const ConfirmModal = ({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <AvoidKeyboard>
-      <View style={{ backgroundColor: 'rgba(0, 0, 0, 0.6)', flex: 1 }}>
+      {/* It starts below the clock, so nothing scrolls underneath it. */}
+      <View style={{ backgroundColor: 'rgba(0, 0, 0, 0.6)', flex: 1, paddingTop: top }}>
       {/* Scrolls when the keyboard leaves too little room on a small phone. */}
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 24 }}
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 12 }}
         keyboardShouldPersistTaps="handled"
       >
         <View className="w-full rounded-2xl bg-card p-6">
