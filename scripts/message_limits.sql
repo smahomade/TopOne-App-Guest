@@ -1,5 +1,8 @@
 -- Limit how much one customer can send the salon.
 --
+-- Applied to the live project as the `message_limits` migration
+-- (without the begin/commit, since migrations run in one transaction).
+--
 -- Before this script nothing limited how many messages or booking requests a
 -- customer could send, or how long they could be. The salon is emailed about
 -- messages it hasn't read (scripts/message_notifications.sql), and only so
