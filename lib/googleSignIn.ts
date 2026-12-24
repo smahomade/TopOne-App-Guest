@@ -2,7 +2,7 @@ import { Platform, TurboModuleRegistry } from 'react-native';
 import { router } from 'expo-router';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
-import { holdPendingBooking, releasePendingBooking, takePendingBooking } from './pendingBooking';
+import { findPendingBooking, holdPendingBooking, releasePendingBooking } from './pendingBooking';
 
 // "Continue with Google": the phone's own Google account picker returns an ID
 // token, and Supabase signs the customer in with it. There's no browser
@@ -232,7 +232,7 @@ export async function savePhoneNumber(phoneNumber: string): Promise<void> {
  */
 export async function continueAfterSignIn(fallback: '/home' | null): Promise<boolean> {
 	releasePendingBooking();
-	const pending = await takePendingBooking();
+	const pending = await findPendingBooking();
 
 	if (pending) {
 		// With the request in the route params, the Messages tab sends it even if

@@ -8,6 +8,7 @@ import { images } from '../../constants'
 import PhoneField, { isFullPhoneNumber } from '../../components/PhoneField'
 import CustomButton from '../../components/CustomButton'
 import InfoModal from '../../components/InfoModal'
+import { getErrorText } from '../../lib/errors'
 import { supabase } from '../../lib/supabase'
 import { releasePendingBooking } from '../../lib/pendingBooking'
 import { continueAfterSignIn, savePhoneNumber } from '../../lib/googleSignIn'
@@ -104,7 +105,7 @@ const AddPhone = () => {
         await continueAfterSignIn('/home')
       }
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : 'Something went wrong. Please try again.')
+      setSaveError(getErrorText(error, 'Something went wrong. Please try again.'))
     } finally {
       setIsSaving(false)
     }
@@ -198,7 +199,7 @@ const AddPhone = () => {
             isLoading={isSaving}
           />
 
-          <View className="justify-center pt-5 flex-row gap-2">
+          <View className="pt-5 flex-row flex-wrap items-center justify-center" style={{ columnGap: 8 }}>
             <Text className="text-base text-muted font-pregular">
               Not you?
             </Text>

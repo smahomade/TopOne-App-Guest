@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { View, Text, ActivityIndicator } from 'react-native'
 import * as Linking from 'expo-linking'
+import { StatusBar } from 'expo-status-bar'
 import { router } from 'expo-router'
 import { supabase } from '../lib/supabase'
-import { extractTokens } from '../lib/authLinks'
+import { extractTokens, getOpenedLink } from '../lib/authLinks'
+import { hasPendingBooking } from '../lib/pendingBooking'
 import CustomButton from '../components/CustomButton'
 
 const DEAD_LINK_MESSAGE =
@@ -52,14 +54,15 @@ export default function Confirm() {
       })
 
       if (session) {
-        router.replace('/profile')
+        // A request put together before signing up is sent from Messages.
+        router.replace((await hasPendingBooking()) ? '/book' : '/home')
       } else {
         setFailureMessage(GENERIC_MESSAGE)
       }
     }
 
     // The link may have cold-started the app, or arrived while it was open.
-    void Linking.getInitialURL().then(handleConfirmation)
+    void getOpenedLink().then(handleConfirmation)
 
     const subscription = Linking.addEventListener('url', ({ url }) => {
       void handleConfirmation(url)
@@ -81,6 +84,7 @@ export default function Confirm() {
   if (failureMessage) {
     return (
       <View style={{ flex: 1, backgroundColor: '#F4F1EC', justifyContent: 'center', paddingHorizontal: 24 }}>
+        <StatusBar style='dark' />
         <Text className="text-center text-[28px] text-ink font-display">
           Link no longer valid
         </Text>
@@ -105,6 +109,8 @@ export default function Confirm() {
 
   return (
     <View style={{ flex: 1, backgroundColor: '#F4F1EC', alignItems: 'center', justifyContent: 'center' }}>
+      {/* The start screen's clock is white; this page is cream */}
+      <StatusBar style='dark' />
       <ActivityIndicator size="large" color="#1A1817" />
       <Text style={{ color: '#3F3A35', marginTop: 16, fontFamily: 'DMSans-Regular' }}>
         Confirming your email...

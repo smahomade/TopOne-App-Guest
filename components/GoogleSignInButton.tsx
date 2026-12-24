@@ -3,6 +3,7 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { router } from 'expo-router';
 import InfoModal from './InfoModal';
+import { getErrorText } from '../lib/errors';
 import { continueAfterSignIn, isGoogleSignInAvailable, signInWithGoogle } from '../lib/googleSignIn';
 
 type GoogleSignInButtonProps = {
@@ -64,7 +65,7 @@ const GoogleSignInButton = ({ returnTo, dividerPosition, dividerText = 'or', con
         await continueAfterSignIn(returnTo === 'profile' ? null : '/home');
       }
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Something went wrong. Please try again.');
+      setErrorMessage(getErrorText(error, 'Something went wrong. Please try again.'));
     } finally {
       setIsLoading(false);
     }

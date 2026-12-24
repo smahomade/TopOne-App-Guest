@@ -14,6 +14,7 @@ type FormFieldProps = {
   inputClassName?: string
   hasError?: boolean
   keyboardType?: 'default' | 'email-address' | 'numeric' | 'phone-pad'
+  autoCapitalize?: 'none' | 'words'
   // Hide what's typed, with a show/hide toggle. Defaults to on for fields
   // titled "Password"; set it for other password fields.
   secret?: boolean
@@ -101,10 +102,16 @@ const FormField = ({
             onChangeText={handleChangeText}
             secureTextEntry={isSecret && !showPassword}
             autoCapitalize="none"
+            // The phone would change names it doesn't know, like Hillson
+            autoCorrect={false}
             {...props}
           />
           {isSecret && (
-            <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+              onPress={() => setShowPassword(!showPassword)}
+            >
               <Image
                 source={!showPassword ? icons.eye : icons.eyeHide}
                 className="w-6 h-6"

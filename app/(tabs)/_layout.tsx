@@ -3,8 +3,9 @@ import { Tabs } from 'expo-router'
 import { icons } from '../../constants';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import FirstTimeGuide from '@/components/FirstTimeGuide';
+import TutorialPopUps from '@/components/TutorialPopUps';
 import { useRequirePhoneNumber } from '@/hooks/useRequirePhoneNumber';
+import { tutorialRef } from '@/lib/tutorial';
 
 // Height of the icon-and-label area, not counting the phone's own navigation
 // bar or home indicator underneath it.
@@ -97,12 +98,14 @@ const TabsLayout = () => {
                 title: 'Services',
                 headerShown: false,
                 tabBarIcon: ({ color,focused }) => (
-                    <TabIcon 
-                        icon={icons.scissors}
-                        color={color}
-                        name="Services"
-                        focused={focused}
-                     />
+                    <View collapsable={false} ref={tutorialRef('servicesTab')}>
+                        <TabIcon 
+                            icon={icons.scissors}
+                            color={color}
+                            name="Services"
+                            focused={focused}
+                        />
+                    </View>
                 )
             }}
             />
@@ -157,7 +160,7 @@ const TabsLayout = () => {
         
         </Tabs>
 
-        <FirstTimeGuide />
+        <TutorialPopUps />
     </>
   )
 }

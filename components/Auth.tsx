@@ -1,5 +1,7 @@
-import React, { useState } from 'react'
-import { Alert, StyleSheet, View, AppState, Text, Image } from 'react-native'
+import React, { useRef, useState } from 'react'
+import { Alert, ScrollView, StyleSheet, View, AppState, Text, Image } from 'react-native'
+import { getErrorText, getSignInErrorText } from '../lib/errors'
+import { askForMissingDetails } from '../lib/missingDetails'
 import { supabase } from '../lib/supabase'
 import { getEmailLimitAlert } from '../lib/emailLimit'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -46,6 +48,15 @@ export default function Auth() {
   const [showConfirmEmailModal, setShowConfirmEmailModal] = useState(false)
   const [showExistingAccountModal, setShowExistingAccountModal] = useState(false)
   const [loginError, setLoginError] = useState<string | null>(null)
+  const pageRef = useRef<React.ComponentRef<typeof ScrollView>>(null)
+
+  // The link to the other form is at the bottom of the page, so on a small phone
+  // that form would open part-way down, with its title out of sight.
+  const switchForm = (toSignup: boolean) => {
+    setShowRequiredErrors(false)
+    setIsSignup(toSignup)
+    pageRef.current?.scrollTo({ y: 0, animated: false })
+  }
 
   const signUpFieldErrors = {
     email: email.trim().length === 0,
@@ -66,6 +77,10 @@ export default function Auth() {
 
     if (!trimmedEmail || !password) {
       setShowRequiredErrors(true)
+      askForMissingDetails([
+        signInFieldErrors.email && 'your email',
+        signInFieldErrors.password && 'your password',
+      ])
       return
     }
 
@@ -76,7 +91,7 @@ export default function Auth() {
       password,
     })
 
-    if (error) setLoginError(error.message)
+    if (error) setLoginError(getSignInErrorText(error))
     setLoading(false)
   }
 
@@ -87,6 +102,12 @@ export default function Auth() {
 
     if (!trimmedFirstName || signUpFieldErrors.phoneNumber || !trimmedEmail || !password) {
       setShowRequiredErrors(true)
+      askForMissingDetails([
+        signUpFieldErrors.firstName && 'your first name',
+        signUpFieldErrors.phoneNumber && 'your full phone number',
+        signUpFieldErrors.email && 'your email',
+        signUpFieldErrors.password && 'a password',
+      ])
       return
     }
 
@@ -120,7 +141,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
     }
 
     if (error) {
-      Alert.alert('Sign up failed', error.message)
+      Alert.alert('Sign up failed', getErrorText(error, 'Please try again.'))
     } else if (user && session) {
       const { error: profileError } = await supabase
         .from('profiles')
@@ -134,7 +155,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
         })
 
       if (profileError) {
-        Alert.alert('Profile setup failed', profileError.message)
+        Alert.alert('Profile setup failed', getErrorText(profileError, 'Please try again.'))
       }
     } else if (user && !session) {
       if (user.identities && user.identities.length === 0) {
@@ -150,6 +171,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea}>
       <FormScrollView
+        ref={pageRef}
         bounces={false}
         alwaysBounceVertical={false}
         overScrollMode="never"
@@ -190,6 +212,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
                     value={firstName}
                     handleChangeText={setFirstName}
                     placeholder="First name"
+                    autoCapitalize="words"
                     isRequired
                     requiredReason="We need your name so we know who the account belongs to."
                     hasError={showRequiredErrors && signUpFieldErrors.firstName}
@@ -201,6 +224,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
                     value={lastName}
                     handleChangeText={setLastName}
                     placeholder="Last name"
+                    autoCapitalize="words"
                   />
                 </View>
               </View>
@@ -289,12 +313,16 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
             <TextLink
               label={isSignup ? 'Sign In' : 'Sign Up'}
               sizeClassName="text-sm"
-              onPress={() => {
-                setShowRequiredErrors(false)
-                setIsSignup(!isSignup)
-              }}
+              onPress={() => switchForm(!isSignup)}
             />
           </View>
+
+          {!isSignup ? (
+            <View style={styles.switchRow}>
+              <Text style={styles.switchLabel}>Forgot Password?</Text>
+              <TextLink label="Click Here" href="/forgot-password" sizeClassName="text-sm" />
+            </View>
+          ) : null}
 
           <PrivacyLink />
         </View>
@@ -314,8 +342,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
         buttonText="Go to Sign In"
         onClose={() => {
           setShowExistingAccountModal(false)
-          setShowRequiredErrors(false)
-          setIsSignup(false)
+          switchForm(false)
         }}
       />
 

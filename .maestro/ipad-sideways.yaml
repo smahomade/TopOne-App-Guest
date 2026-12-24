@@ -18,14 +18,17 @@ name: iPad sideways check
 - waitForAnimationToEnd
 - takeScreenshot: 01-start
 
-# The first-time guide, which covers the page until it's closed
+# The first-time tutorial, which asks once and covers the page until it's answered
 - tapOn: "Book Appointment"
 - extendedWaitUntil:
-    visible: "Choose your services"
+    visible: "Would you like a tutorial\\?"
     timeout: 60000
 - waitForAnimationToEnd
-- takeScreenshot: 01b-guide
-- tapOn: "Skip"
+- takeScreenshot: 01b-tutorial-question
+- runFlow: tutorial.yaml
+- tapOn: "Look around first"
+- waitForAnimationToEnd
+- tapOn: "Services(, tab.*)?"
 
 # Services, the stylist pop-up, the booking bar and the dates pop-up
 - extendedWaitUntil:
@@ -60,9 +63,8 @@ name: iPad sideways check
     timeout: 60000
 - tapOn: "Book Appointment"
 - extendedWaitUntil:
-    visible: "Available Services"
+    visible: "What's on"
     timeout: 90000
-- tapOn: "Home(, tab.*)?"
 - waitForAnimationToEnd
 - takeScreenshot: 06-home
 - tapOn: "Collection(, tab.*)?"

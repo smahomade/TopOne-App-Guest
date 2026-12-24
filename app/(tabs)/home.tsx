@@ -7,9 +7,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRealtimeQuery } from '@/hooks/useRealtimeQuery';
 import { fetchLocations, LOCATION_CONTENT_TABLES } from '@/lib/adminContent';
 import { isOfferOver, readOffer, type Offer } from '@/lib/offers';
+import { completeTutorialStep, setTutorialText, tutorialBlocksBack, tutorialRef, useTutorialStep } from '@/lib/tutorial';
 import { icons, images } from '../../constants';
 import { supabase } from '../../lib/supabase';
+import LoadProblem from '../../components/LoadProblem';
 import SalonLogo from '../../components/SalonLogo';
+import TutorialLayer from '../../components/TutorialLayer';
 
 type Banner = {
   created_at?: string | null;
@@ -25,6 +28,13 @@ type Banner = {
   title: string;
 };
 
+type BannerResult = {
+  banners: Banner[];
+  // The salon they're for (null for every salon), or undefined before any have loaded
+  locationId: string | null | undefined;
+};
+
+const NO_BANNERS: Banner[] = [];
 const SAVED_LOCATION_KEY = 'topone.currentLocationId';
 const NEW_PROMOTION_WINDOW_DAYS = 7;
 const NEW_PROMOTION_WINDOW_MS = NEW_PROMOTION_WINDOW_DAYS * 24 * 60 * 60 * 1000;
@@ -35,9 +45,10 @@ type BannerCardProps = {
   index: number;
   isNewPromotion: boolean;
   onPress: () => void;
+  testID?: string;
 };
 
-const BannerCard = ({ banner, imageSource, index, isNewPromotion, onPress }: BannerCardProps) => {
+const BannerCard = ({ banner, imageSource, index, isNewPromotion, onPress, testID }: BannerCardProps) => {
   const entranceOpacity = useRef(new Animated.Value(0)).current;
   const entranceTranslateY = useRef(new Animated.Value(18)).current;
   const badgeScale = useRef(new Animated.Value(1)).current;
@@ -116,9 +127,10 @@ const BannerCard = ({ banner, imageSource, index, isNewPromotion, onPress }: Ban
       }}
     >
       <TouchableOpacity
+        testID={testID}
         activeOpacity={0.9}
         onPress={onPress}
-        className="mx-4 mb-4 overflow-hidden rounded-2xl"
+        className="overflow-hidden rounded-2xl"
         style={{ height: 180 }}
       >
         <Image source={imageSource} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
@@ -171,39 +183,21 @@ const BannerCard = ({ banner, imageSource, index, isNewPromotion, onPress }: Ban
 };
 
 const Home = () => {
+  const [userId, setUserId] = useState<string | null>(null);
   // null while signed out (or before the profile loads)
   const [userName, setUserName] = useState<string | null>(null);
   const [selectedBanner, setSelectedBanner] = useState<Banner | null>(null);
   const [savedLocationId, setSavedLocationId] = useState<string | null>(null);
   const [hasResolvedSavedLocation, setHasResolvedSavedLocation] = useState(false);
-  const [resolvedBannerLocationId, setResolvedBannerLocationId] = useState<string | null>(null);
+  const tutorialStep = useTutorialStep();
+  const isTutorialRunning = tutorialStep !== null;
 
-  const fallbackBanners: Banner[] = [
-    {
-      created_at: null,
-      description: 'Fast book your appointment by clicking here',
-      id: 'fallback-banner-1',
-      image_url: null,
-      long_description: 'Use the services page to choose what you want, then create a booking request and wait for the admin team to confirm it with you.',
-      location_id: null,
-      sort_order: 1,
-      text_align: 'left',
-      title: 'Book Appointment?',
-    },
-    {
-      created_at: null,
-      description: 'Browse the latest work and salon updates.',
-      id: 'fallback-banner-2',
-      image_url: null,
-      long_description: 'Open the collection page to explore work from different years and stay up to date with new salon content.',
-      location_id: null,
-      sort_order: 2,
-      text_align: 'right',
-      title: 'Latest Collection',
-    },
-  ];
-
-  const { data: locationResult } = useRealtimeQuery({
+  const {
+    data: locationResult,
+    error: locationsError,
+    loading: areLocationsLoading,
+    retry: retryLocations,
+  } = useRealtimeQuery({
     fetcher: fetchLocations,
     initialData: {
       data: [],
@@ -254,7 +248,7 @@ const Home = () => {
     }
   }, [activeLocationId, hasResolvedSavedLocation, locationResult.sourceTable, savedLocationId]);
 
-  const fetchBranchBanners = useCallback(async () => {
+  const fetchBranchBanners = useCallback(async (): Promise<BannerResult> => {
     let query = supabase
       .from('banners')
       .select('*')
@@ -284,26 +278,33 @@ const Home = () => {
       title: banner.title ?? 'Banner',
     }));
 
-    setResolvedBannerLocationId(activeLocationId);
-
-    return mappedBanners;
+    return { banners: mappedBanners, locationId: activeLocationId };
   }, [activeLocationId]);
 
   const {
-    data: banners,
+    data: bannerResult,
+    error: bannersError,
     loading: bannersLoading,
     refreshing: bannersRefreshing,
     refetch: refetchBanners,
-  } = useRealtimeQuery({
+    retry: retryBanners,
+  } = useRealtimeQuery<BannerResult>({
     fetcher: fetchBranchBanners,
     enabled: hasResolvedLocationContext,
-    initialData: fallbackBanners,
+    initialData: { banners: NO_BANNERS, locationId: undefined },
     reloadKey: activeLocationId ?? 'no-location',
-    refreshOnFocus: false,
     tables: ['banners'],
   });
+  const haveLocationsLoaded = locationResult.sourceTable !== null;
+  // Once loaded, offers stay on screen while newer ones load, or when they can't.
+  const hasBanners = haveLocationsLoaded && bannerResult.locationId === activeLocationId;
+  const hasLoadFailed = haveLocationsLoaded
+    ? !hasBanners && bannersError !== null && !bannersLoading
+    : locationsError !== null && !areLocationsLoading;
+  const isBannerLoading = !hasBanners && !hasLoadFailed;
+  const visibleBanners = hasBanners ? bannerResult.banners : NO_BANNERS;
   const newestPromotionId = useMemo(() => {
-    const newestBanner = banners.reduce<Banner | null>((currentNewest, banner) => {
+    const newestBanner = visibleBanners.reduce<Banner | null>((currentNewest, banner) => {
       if (!banner.created_at) {
         return currentNewest;
       }
@@ -338,18 +339,27 @@ const Home = () => {
     }
 
     return Date.now() - newestBannerTime <= NEW_PROMOTION_WINDOW_MS ? newestBanner.id : null;
-  }, [banners]);
-  const isBannerLoading = !hasResolvedLocationContext || bannersLoading || resolvedBannerLocationId !== activeLocationId;
-  const visibleBanners = isBannerLoading ? [] : banners;
+  }, [visibleBanners]);
   const selectedOffer = selectedBanner?.offer ?? null;
+  const firstOfferId = visibleBanners.find((banner) => banner.offer)?.id ?? null;
+
+  // With no offers on, the tutorial goes straight to the Services tab.
+  useEffect(() => {
+    if (tutorialStep === 'offer' && !isBannerLoading && !firstOfferId) {
+      completeTutorialStep('offer', 'servicesTab');
+    }
+  }, [firstOfferId, isBannerLoading, tutorialStep]);
+
+  // The offer's pop-up closes if the tutorial is skipped while it's open.
+  useEffect(() => {
+    if (!isTutorialRunning) {
+      setSelectedBanner(null);
+    }
+  }, [isTutorialRunning]);
 
   useFocusEffect(
     useCallback(() => {
       let isActive = true;
-
-      // Prevent stale banner rendering while we resolve the latest saved salon.
-      setHasResolvedSavedLocation(false);
-      setResolvedBannerLocationId(null);
 
       const loadSavedLocation = async () => {
         try {
@@ -378,30 +388,13 @@ const Home = () => {
   );
 
   useEffect(() => {
-    const fetchUserName = async (userId: string) => {
-      const { data } = await supabase
-        .from('profiles')
-        .select('first_name')
-        .eq('id', userId)
-        .single();
-
-      if (data?.first_name) {
-        setUserName(data.first_name);
-      }
-    };
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        void fetchUserName(session.user.id);
-      }
-    });
-
+    // Also says who's signed in already, as soon as it's listening.
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        void fetchUserName(session.user.id);
-      } else {
+      setUserId(session?.user.id ?? null);
+
+      if (!session) {
         setUserName(null);
       }
     });
@@ -411,10 +404,58 @@ const Home = () => {
     };
   }, []);
 
+  // Read each time this page opens, as they can change their name in Profile.
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) {
+        return;
+      }
+
+      let isActive = true;
+
+      const loadUserName = async () => {
+        const { data } = await supabase.from('profiles').select('first_name').eq('id', userId).maybeSingle();
+
+        if (isActive && data?.first_name) {
+          setUserName(data.first_name);
+        }
+      };
+
+      void loadUserName();
+
+      return () => {
+        isActive = false;
+      };
+    }, [userId])
+  );
+
   // Opens the Services page on the services this offer covers.
   const handleBookOffer = (offer: Offer) => {
     setSelectedBanner(null);
+    completeTutorialStep('bookOffer');
     router.push({ pathname: '/services', params: { offerId: offer.id, offerTap: String(Date.now()) } });
+  };
+
+  const handleOpenBanner = (item: Banner) => {
+    setSelectedBanner(item);
+
+    if (item.offer && !item.offer.newClientsOnly) {
+      setTutorialText('bookOffer', { text: 'Like it? Tap Book this offer.' });
+    }
+
+    completeTutorialStep('offer');
+  };
+
+  const handleOpenSalon = () => {
+    if (currentLocation) {
+      setTutorialText('salonCard', {
+        text: "You'll see the address, phone number and opening times.",
+        title: `Tap ${currentLocation.name}`,
+      });
+    }
+
+    completeTutorialStep('salon');
+    router.push('/(extras)/location');
   };
 
   const getBannerSource = (item: Banner, index: number): ImageSourcePropType => {
@@ -426,24 +467,32 @@ const Home = () => {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-cream" style={{ backgroundColor: '#F4F1EC' }}>
+    // No bottom edge: the tab bar already leaves room for the phone's bottom
+    // bar, and leaving it twice cut the offers off above the tabs.
+    <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-cream" style={{ backgroundColor: '#F4F1EC' }}>
       <FlatList
+        ref={tutorialRef('homeScroll')}
         data={visibleBanners}
+        scrollEnabled={!isTutorialRunning}
         keyExtractor={(item) => item.id}
         className="bg-cream"
         style={{ backgroundColor: '#F4F1EC' }}
         contentContainerStyle={{ paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={bannersRefreshing} onRefresh={refetchBanners} tintColor="#1A1817" />}
+        refreshControl={<RefreshControl enabled={!isTutorialRunning} refreshing={bannersRefreshing} onRefresh={refetchBanners} tintColor="#1A1817" />}
         renderItem={({ item, index }) => (
-          <BannerCard
-            banner={item}
-            imageSource={getBannerSource(item, index)}
-            index={index}
-            isNewPromotion={item.id === newestPromotionId}
-            onPress={() => setSelectedBanner(item)}
-          />
+          // The tutorial measures this outer view: the card inside slides in
+          <View className="mx-4 mb-4" collapsable={false} ref={item.id === firstOfferId ? tutorialRef('offer') : undefined}>
+            <BannerCard
+              banner={item}
+              imageSource={getBannerSource(item, index)}
+              index={index}
+              isNewPromotion={item.id === newestPromotionId}
+              onPress={() => handleOpenBanner(item)}
+              testID={item.id === firstOfferId ? 'top-offer' : undefined}
+            />
+          </View>
         )}
-        ListHeaderComponent={() => (
+        ListHeaderComponent={
           <View className="px-4 pb-4 pt-6">
             <View className="mb-5 flex-row items-center justify-between">
               <View>
@@ -457,7 +506,9 @@ const Home = () => {
             </View>
 
             <TouchableOpacity
-              onPress={() => router.push('/(extras)/location')}
+              ref={tutorialRef('salon')}
+              testID="home-salon"
+              onPress={handleOpenSalon}
               className="mb-5 flex-row items-center self-start rounded-full bg-card px-4 py-2"
             >
               <Image
@@ -476,40 +527,60 @@ const Home = () => {
             </Text>
 
           </View>
-        )}
-        ListEmptyComponent={() => (
-          <View className="px-4 py-6">
-            {isBannerLoading ? (
-              <>
-                <View className="mb-4 h-[180px] rounded-2xl border border-line bg-card" />
-                <View className="h-[180px] rounded-2xl border border-line bg-card" />
-              </>
-            ) : (
-              <Text className="text-center font-pregular text-sm text-muted">
-                {currentLocation ? `No home updates published for ${currentLocation.name} yet.` : 'No home updates published yet.'}
-              </Text>
-            )}
-          </View>
-        )}
+        }
+        ListEmptyComponent={
+          hasLoadFailed ? (
+            <LoadProblem
+              title="The salon's offers couldn't be loaded"
+              onRetry={haveLocationsLoaded ? retryBanners : retryLocations}
+            />
+          ) : (
+            <View className="px-4 py-6">
+              {isBannerLoading ? (
+                <>
+                  <View className="mb-4 h-[180px] rounded-2xl border border-line bg-card" />
+                  <View className="h-[180px] rounded-2xl border border-line bg-card" />
+                </>
+              ) : (
+                <Text className="text-center font-pregular text-sm text-muted">
+                  {currentLocation ? `No home updates published for ${currentLocation.name} yet.` : 'No home updates published yet.'}
+                </Text>
+              )}
+            </View>
+          )
+        }
       />
 
       <Modal
         animationType="fade"
         transparent
         visible={selectedBanner !== null}
-        onRequestClose={() => setSelectedBanner(null)}
+        onRequestClose={() => {
+          if (!tutorialBlocksBack()) {
+            setSelectedBanner(null);
+          }
+        }}
       >
         <View style={{ flex: 1, backgroundColor: 'rgba(26, 24, 23, 0.82)', justifyContent: 'center', padding: 20 }}>
           {/* Shrinks to fit a small phone; the text under the photo scrolls */}
-          <View className="overflow-hidden rounded-3xl border border-line bg-card" style={{ flexShrink: 1 }}>
+          <View
+            className="overflow-hidden rounded-3xl border border-line bg-card"
+            collapsable={false}
+            ref={tutorialRef('offerSheet')}
+            style={{ flexShrink: 1 }}
+          >
             {selectedBanner ? (
               <>
                 <Image
-                  source={getBannerSource(selectedBanner, banners.findIndex((banner) => banner.id === selectedBanner.id))}
+                  source={getBannerSource(selectedBanner, visibleBanners.findIndex((banner) => banner.id === selectedBanner.id))}
                   style={{ width: '100%', height: 220 }}
                   resizeMode="cover"
                 />
-                <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 24 }}>
+                <ScrollView
+                  ref={tutorialRef('offerScroll')}
+                  contentContainerStyle={{ padding: 20, paddingBottom: 24 }}
+                  scrollEnabled={!isTutorialRunning}
+                >
                   <Text className="font-display text-[26px] text-ink">{selectedBanner.title}</Text>
                   {selectedBanner.description ? (
                     <Text className="mt-2 font-psemibold text-sm text-muted">{selectedBanner.description}</Text>
@@ -520,6 +591,7 @@ const Home = () => {
 
                   {selectedOffer ? (
                     <Pressable
+                      ref={tutorialRef('bookOffer')}
                       onPress={() => handleBookOffer(selectedOffer)}
                       className="mt-6 items-center rounded-2xl bg-ink px-4 py-4"
                     >
@@ -538,6 +610,7 @@ const Home = () => {
               </>
             ) : null}
           </View>
+          <TutorialLayer name="offer" />
         </View>
       </Modal>
     </SafeAreaView>

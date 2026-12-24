@@ -7,9 +7,12 @@ import FormField from '../../components/FormField'
 import CustomButton from '../../components/CustomButton'
 import InfoModal from '../../components/InfoModal'
 import GoogleSignInButton from '../../components/GoogleSignInButton'
+import GuestButton from '../../components/GuestButton'
 import HelpButton from '../../components/HelpButton'
 import TextLink from '../../components/TextLink'
 import { router } from 'expo-router'
+import { getSignInErrorText } from '../../lib/errors'
+import { askForMissingDetails } from '../../lib/missingDetails'
 import { supabase } from '../../lib/supabase'
 import { hasPendingBooking } from '../../lib/pendingBooking'
 import SalonLogo from '../../components/SalonLogo';
@@ -49,6 +52,10 @@ const SignIn = () => {
 
     if (!trimmedEmail || !form.password) {
       setShowRequiredErrors(true);
+      askForMissingDetails([
+        requiredFieldErrors.email && 'your email',
+        requiredFieldErrors.password && 'your password',
+      ]);
       return;
     }
 
@@ -61,7 +68,7 @@ const SignIn = () => {
     });
 
     if (error) {
-      setLoginError(error.message);
+      setLoginError(getSignInErrorText(error));
     }
     else{
       // A booking request saved before sign-in is sent from the Messages tab.
@@ -130,7 +137,9 @@ const SignIn = () => {
             <TextLink label="Sign up" href="/sign-up" />
           </View>
 
-          <View className="pt-16 flex-row flex-wrap items-center justify-center" style={{ columnGap: 8 }}>
+          <GuestButton />
+
+          <View className="pt-10 flex-row flex-wrap items-center justify-center" style={{ columnGap: 8 }}>
             <Text className="text-lg text-muted font-pregular">
               Forgot Password?
             </Text>

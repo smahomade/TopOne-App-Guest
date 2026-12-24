@@ -13,10 +13,21 @@ import {
   type ServiceRole,
 } from '@/lib/adminContent';
 import { fetchOffers, findOffer, formatMoney, getOfferPrice, type Offer } from '@/lib/offers';
+import {
+  completeTutorialStep,
+  endTutorial,
+  getPracticeDay,
+  setTutorialText,
+  tutorialBlocksBack,
+  tutorialRef,
+  useTutorialStep,
+} from '@/lib/tutorial';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import CategoryStrip from '../../components/CategoryStrip';
+import LoadProblem from '../../components/LoadProblem';
 import NewClientSwitch from '../../components/NewClientSwitch';
 import SalonLogo from '../../components/SalonLogo';
+import TutorialLayer from '../../components/TutorialLayer';
 
 const SAVED_LOCATION_KEY = 'topone.currentLocationId';
 
@@ -239,7 +250,14 @@ const Services = () => {
   const [isNewClient, setIsNewClient] = useState<boolean>(false);
   const { offerId, offerTap } = useLocalSearchParams<{ offerId?: string; offerTap?: string }>();
   const handledOfferTapRef = useRef<string | null>(null);
-  const { data: locationResult } = useRealtimeQuery({
+  const tutorialStep = useTutorialStep();
+  const isTutorialRunning = tutorialStep !== null;
+  const {
+    data: locationResult,
+    error: locationsError,
+    loading: areLocationsLoading,
+    retry: retryLocations,
+  } = useRealtimeQuery({
     fetcher: fetchLocations,
     initialData: {
       data: [],
@@ -286,9 +304,11 @@ const Services = () => {
   const fetchBranchServices = useCallback(() => fetchServices(activeLocationId), [activeLocationId]);
   const {
     data: servicesResult,
+    error: servicesError,
     loading,
     refreshing,
     refetch,
+    retry: retryServices,
   } = useRealtimeQuery({
     fetcher: fetchBranchServices,
     initialData: {
@@ -301,7 +321,7 @@ const Services = () => {
   });
 
   const fetchBranchOffers = useCallback(() => fetchOffers(activeLocationId), [activeLocationId]);
-  const { data: offers } = useRealtimeQuery<Offer[]>({
+  const { data: offers, loading: areOffersLoading, retry: retryOffers } = useRealtimeQuery<Offer[]>({
     fetcher: fetchBranchOffers,
     initialData: [],
     enabled: locations.length > 0 && hasResolvedSavedLocation,
@@ -314,7 +334,12 @@ const Services = () => {
   const selectedServices = selectedCategory ? servicesData[selectedCategory] ?? [] : [];
   const calendarDays = useMemo(() => buildCalendarDays(visibleMonth), [visibleMonth]);
   const todayValue = formatDateValue(new Date());
-  const isServicesLoading = !hasResolvedSavedLocation || (locationResult.sourceTable === null && locations.length === 0) || loading;
+  const haveLocationsLoaded = locationResult.sourceTable !== null;
+  const haveServicesLoaded = haveLocationsLoaded && (locations.length === 0 || servicesResult.sourceTable !== null);
+  const hasLoadFailed = haveLocationsLoaded
+    ? !haveServicesLoaded && servicesError !== null && !loading
+    : locationsError !== null && !areLocationsLoading;
+  const isServicesLoading = !hasLoadFailed && (!hasResolvedSavedLocation || !haveServicesLoaded || loading);
   const closedWeekdays = useMemo(
     () => new Set((activeLocation?.openingTimes ?? []).filter((entry) => entry.isClosed).map((entry) => entry.dayOfWeek)),
     [activeLocation]
@@ -388,6 +413,87 @@ const Services = () => {
     }
   }, [categoryNames, offerId, offerTap, offers]);
 
+  // The tutorial's booking is only practice: it starts empty, and whatever was
+  // here before comes back when it ends.
+  const offerTapRef = useRef(offerTap);
+  offerTapRef.current = offerTap;
+
+  useEffect(() => {
+    if (!isTutorialRunning) {
+      return;
+    }
+
+    setBookingSelections([]);
+    setIsNewClient(false);
+
+    return () => {
+      // Skipped before the offer opened its services: don't open them now.
+      handledOfferTapRef.current = offerTapRef.current ?? null;
+      setBookingSelections(bookingSelections);
+      setIsNewClient(isNewClient);
+      setSelectedCategory(selectedCategory);
+      setSelectedService(null);
+      setShowRolesModal(false);
+      setShowDateModal(false);
+      setSelectedBookingDates([]);
+      setPreferredTime(null);
+    };
+    // Only when it starts and ends, so it keeps what was here at the start
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isTutorialRunning]);
+
+  useFocusEffect(
+    useCallback(() => {
+      completeTutorialStep('servicesTab');
+    }, [])
+  );
+
+  // The service the tutorial points at: the first one on the offer that was
+  // tapped, or the first on the list if there wasn't one.
+  const tutorialOffer = isTutorialRunning ? offers.find((offer) => offer.id === offerId) ?? null : null;
+  const isTutorialReady = isTutorialRunning && !isServicesLoading && !areOffersLoading && selectedServices.length > 0;
+  const isOnTutorialOffer = (group: GroupedService, role: ServiceRole) =>
+    tutorialOffer !== null &&
+    role.price > 0 &&
+    findOffer(
+      [tutorialOffer],
+      { mainCategory: selectedCategory, role: role.role, service: group.service, serviceCategory: group.serviceCategory },
+      true
+    ) !== null;
+  const tutorialOfferIndex = isTutorialReady
+    ? selectedServices.findIndex((group) => group.roles.some((role) => isOnTutorialOffer(group, role)))
+    : -1;
+  // Until the offer's own type of service opens, there's nothing to point at.
+  const isOfferElsewhere =
+    tutorialOffer !== null &&
+    categoryNames.some((name) => name !== selectedCategory && tutorialOffer.targets.some((target) => target.mainCategory === name)) &&
+    !tutorialOffer.targets.some((target) => !target.mainCategory || target.mainCategory === selectedCategory);
+  const tutorialServiceIndex = !isTutorialReady || isOfferElsewhere ? -1 : Math.max(0, tutorialOfferIndex);
+  const tutorialServiceText =
+    tutorialOffer && tutorialOfferIndex >= 0
+      ? `${getServicePricing([tutorialOffer], selectedCategory, selectedServices[tutorialOfferIndex], true).label}. Tap Add.`
+      : null;
+
+  useEffect(() => {
+    if (tutorialStep === 'service' && tutorialServiceText) {
+      setTutorialText('service', { text: tutorialServiceText, title: "Here's your offer" });
+    }
+  }, [tutorialServiceText, tutorialStep]);
+
+  // Nothing to practise with if the salon has no services on.
+  useEffect(() => {
+    if (tutorialStep !== 'service' || isServicesLoading || categoryNames.length > 0) {
+      return;
+    }
+
+    const timer = setTimeout(() => endTutorial(true), 3000);
+
+    return () => clearTimeout(timer);
+  }, [categoryNames.length, isServicesLoading, tutorialStep]);
+
+  const practiceDay = useMemo(() => (isTutorialRunning ? getPracticeDay(closedWeekdays) : null), [closedWeekdays, isTutorialRunning]);
+  const practiceDayValue = practiceDay ? formatDateValue(practiceDay) : null;
+
   const selectionByService = useMemo(
     () => new Map(bookingSelections.map((selection) => [getServiceKey(selection.serviceCategory, selection.service), selection])),
     [bookingSelections]
@@ -410,6 +516,10 @@ const Services = () => {
   const selectedServicePricing = selectedService
     ? getServicePricing(offers, selectedCategory, selectedService, isNewClient)
     : null;
+  const tutorialOptionIndex =
+    isTutorialRunning && selectedService
+      ? Math.max(0, selectedService.roles.findIndex((role) => isOnTutorialOffer(selectedService, role)))
+      : -1;
   const bookingCount = bookingSelections.reduce((count, selection) => count + selection.quantity, 0);
 
   // The pop-up has nothing to edit once the last service is taken off.
@@ -474,8 +584,23 @@ const Services = () => {
         removeService(group);
       } else {
         addSelection(group, group.roles[0]);
+        completeTutorialStep('service', 'dates');
       }
       return;
+    }
+
+    if (isTutorialRunning) {
+      const offerRole = group.roles.find((role) => isOnTutorialOffer(group, role));
+      const isForSessions = group.roles.every((role) => isSessionOption(role.role));
+
+      setTutorialText('option', {
+        text:
+          offerRole && tutorialOffer && !isForSessions
+            ? `${tutorialOffer.discountPercent === 50 ? 'Half price' : `${tutorialOffer.discountPercent}% off`} is with the ${offerRole.role}. Tap Choose.`
+            : 'Tap Choose on this one.',
+        title: isForSessions ? 'Choose how many' : 'Choose who does it',
+      });
+      completeTutorialStep('service');
     }
 
     setSelectedService(group);
@@ -490,6 +615,7 @@ const Services = () => {
     addSelection(selectedService, roleItem);
     setShowRolesModal(false);
     setSelectedService(null);
+    completeTutorialStep('option');
   };
 
   const handleRemoveFromModal = () => {
@@ -508,8 +634,17 @@ const Services = () => {
 
     setSelectedBookingDates([]);
     setPreferredTime(null);
-    setVisibleMonth(getMonthStart(new Date()));
+    setVisibleMonth(getMonthStart(practiceDay ?? new Date()));
     setShowDateModal(true);
+
+    if (practiceDay) {
+      const dayName = practiceDay.toLocaleDateString('en-GB', { weekday: 'long' });
+
+      setTutorialText('day', {
+        text: `Tap ${dayName} ${practiceDay.getDate()}. You can pick up to three days that suit you.`,
+      });
+      completeTutorialStep('dates');
+    }
   };
 
   const handleToggleBookingDate = (dateValue: string) => {
@@ -526,8 +661,11 @@ const Services = () => {
     });
   };
 
+  // Switched off in the tutorial, so a practice booking can never be sent.
+  const isContinueOff = selectedBookingDates.length === 0 || isTutorialRunning;
+
   const handleConfirmBookingDates = () => {
-    if (selectedBookingDates.length === 0) {
+    if (isContinueOff) {
       return;
     }
 
@@ -563,6 +701,39 @@ const Services = () => {
     setPreferredTime(null);
   };
 
+  // The services load by themselves once the salon has.
+  const retryLoading = () => {
+    if (!haveLocationsLoaded) {
+      void retryLocations();
+      return;
+    }
+
+    void retryServices();
+    void retryOffers();
+  };
+
+  const pageHeader = (
+    <View className="mb-5 flex-row items-center justify-between">
+      <View>
+        <Text className="font-pregular text-sm text-muted">Service Menu</Text>
+        <Text className="mt-1 font-display text-[28px] text-ink">TopOne Salon</Text>
+      </View>
+      <SalonLogo 
+        style={{ width: 120, height: 52 }}
+        resizeMode="contain"
+      />
+    </View>
+  );
+
+  if (hasLoadFailed) {
+    return (
+      <SafeAreaView className="flex-1 bg-cream" style={{ backgroundColor: '#F4F1EC' }} edges={['top', 'left', 'right']}>
+        <View className="px-4 pt-4">{pageHeader}</View>
+        <LoadProblem title="Services couldn't be loaded" onRetry={retryLoading} />
+      </SafeAreaView>
+    );
+  }
+
   if (isServicesLoading) {
     return (
       <View className="flex-1 items-center justify-center bg-cream">
@@ -575,22 +746,15 @@ const Services = () => {
   return (
     <SafeAreaView className="flex-1 bg-cream" style={{ backgroundColor: '#F4F1EC' }} edges={['top', 'left', 'right']}>
       <ScrollView
+        ref={tutorialRef('servicesScroll')}
         className="bg-cream"
         style={{ backgroundColor: '#F4F1EC' }}
         contentContainerStyle={{ paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refetch} tintColor="#1A1817" />}
+        scrollEnabled={!isTutorialRunning}
+        refreshControl={<RefreshControl enabled={!isTutorialRunning} refreshing={refreshing} onRefresh={refetch} tintColor="#1A1817" />}
       >
         <View className="px-4 pb-4 pt-4">
-          <View className="mb-5 flex-row items-center justify-between">
-            <View>
-              <Text className="font-pregular text-sm text-muted">Service Menu</Text>
-              <Text className="mt-1 font-display text-[28px] text-ink">TopOne Salon</Text>
-            </View>
-            <SalonLogo 
-              style={{ width: 120, height: 52 }}
-              resizeMode="contain"
-            />
-          </View>
+          {pageHeader}
 
           {activeLocation ? (
             <Text className="mb-4 font-pregular text-sm text-muted">
@@ -630,7 +794,11 @@ const Services = () => {
                   {sectionLabel}
                 </Text>
               ) : null}
-              <View className="mb-3 rounded-2xl border border-line bg-card px-4 py-4">
+              <View
+                className="mb-3 rounded-2xl border border-line bg-card px-4 py-4"
+                collapsable={false}
+                ref={index === tutorialServiceIndex ? tutorialRef('serviceCard') : undefined}
+              >
                 <View className="flex-row items-center justify-between" style={{ columnGap: 12 }}>
                   <View className="flex-1">
                     <Text className="font-pbold text-base text-ink">{name.title}</Text>
@@ -659,6 +827,8 @@ const Services = () => {
                     ) : null}
                   </View>
                   <TouchableOpacity
+                    ref={index === tutorialServiceIndex ? tutorialRef('serviceAdd') : undefined}
+                    testID={index === tutorialServiceIndex ? 'tutorial-add' : undefined}
                     activeOpacity={0.82}
                     className={`rounded-xl px-4 py-3 ${addedRole ? 'border border-ink' : 'bg-ink'}`}
                     onPress={() => handleBook(group)}
@@ -688,13 +858,21 @@ const Services = () => {
           visible={showRolesModal}
           transparent={true}
           animationType="slide"
-          onRequestClose={() => setShowRolesModal(false)}
+          onRequestClose={() => {
+            if (!tutorialBlocksBack()) {
+              setShowRolesModal(false);
+            }
+          }}
         >
           <View className="flex-1 items-center justify-center bg-black/70 px-5">
             {/* Capped and scrollable, so four or more options (laser) and
                 larger text sizes still fit on a small phone. */}
             <View className="w-full rounded-2xl border border-line bg-card" style={{ maxHeight: '85%' }}>
-            <ScrollView contentContainerStyle={{ padding: 20 }}>
+            <ScrollView
+              ref={tutorialRef('optionScroll')}
+              contentContainerStyle={{ padding: 20 }}
+              scrollEnabled={!isTutorialRunning}
+            >
               <Text className="font-psemibold text-xl text-ink">
                 {getChoiceTitle(selectedService?.roles ?? [])}
               </Text>
@@ -724,7 +902,12 @@ const Services = () => {
                   selectionByService.get(getServiceKey(selectedService.serviceCategory, selectedService.service))?.role === roleItem.role;
 
                 return (
-                  <View key={index} className="mb-2.5 rounded-xl border border-line bg-cream px-4 py-3">
+                  <View
+                    key={index}
+                    className="mb-2.5 rounded-xl border border-line bg-cream px-4 py-3"
+                    collapsable={false}
+                    ref={index === tutorialOptionIndex ? tutorialRef('optionRow') : undefined}
+                  >
                     <View className="flex-row items-center justify-between" style={{ columnGap: 12 }}>
                       <View className="flex-1">
                         <Text className="font-psemibold text-base text-ink">{roleItem.role}</Text>
@@ -747,6 +930,8 @@ const Services = () => {
                       </View>
 
                       <TouchableOpacity
+                        ref={index === tutorialOptionIndex ? tutorialRef('optionChoose') : undefined}
+                        testID={index === tutorialOptionIndex ? 'tutorial-choose' : undefined}
                         activeOpacity={0.82}
                         className={`rounded-xl px-4 py-3 ${isChosen ? 'border border-ink' : 'bg-ink'}`}
                         onPress={() => handleAddSelection(roleItem)}
@@ -779,6 +964,7 @@ const Services = () => {
               </TouchableOpacity>
             </ScrollView>
             </View>
+            <TutorialLayer name="options" />
           </View>
         </Modal>
 
@@ -786,11 +972,20 @@ const Services = () => {
           visible={showDateModal}
           transparent
           animationType="slide"
-          onRequestClose={() => setShowDateModal(false)}
+          onRequestClose={() => {
+            if (!tutorialBlocksBack()) {
+              setShowDateModal(false);
+            }
+          }}
         >
           <View className="flex-1 items-center justify-center bg-black/70 px-5">
             <View className="w-full rounded-2xl border border-line bg-card" style={{ maxHeight: '90%' }}>
-              <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+              <ScrollView
+                ref={tutorialRef('dateScroll')}
+                contentContainerStyle={{ padding: 16 }}
+                keyboardShouldPersistTaps="handled"
+                scrollEnabled={!isTutorialRunning}
+              >
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                 <View style={{ flex: 1, marginRight: 8 }}>
                   <Text className="font-psemibold text-base text-ink">Choose preferred dates</Text>
@@ -799,6 +994,8 @@ const Services = () => {
                   </Text>
                 </View>
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
                   onPress={() => setShowDateModal(false)}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   style={{ width: 36, height: 36, borderRadius: 999, backgroundColor: '#F4F1EC', borderWidth: 1, borderColor: '#E4DDD3', alignItems: 'center', justifyContent: 'center' }}
@@ -809,6 +1006,8 @@ const Services = () => {
 
               <View className="mt-3 flex-row items-center justify-between">
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous month"
                   activeOpacity={0.82}
                   className="rounded-lg border border-line px-3 py-1.5"
                   onPress={() => setVisibleMonth((currentMonth) => addMonths(currentMonth, -1))}
@@ -821,6 +1020,8 @@ const Services = () => {
                 </Text>
 
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Next month"
                   activeOpacity={0.82}
                   className="rounded-lg border border-line px-3 py-1.5"
                   onPress={() => setVisibleMonth((currentMonth) => addMonths(currentMonth, 1))}
@@ -852,6 +1053,8 @@ const Services = () => {
                   return (
                     <View key={day.dateValue} style={{ width: '14.28%', alignItems: 'center' }}>
                       <TouchableOpacity
+                        ref={day.dateValue === practiceDayValue ? tutorialRef('day') : undefined}
+                        testID={day.dateValue === practiceDayValue ? 'tutorial-day' : undefined}
                         activeOpacity={0.82}
                         disabled={isUnavailable}
                         style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: isSelected ? '#1A1817' : 'transparent', opacity: isUnavailable ? 0.3 : 1 }}
@@ -860,6 +1063,7 @@ const Services = () => {
                             return;
                           }
                           handleToggleBookingDate(day.dateValue);
+                          completeTutorialStep('day');
                         }}
                       >
                         <Text style={{ fontFamily: 'DMSans-SemiBold', fontSize: 12, color: isSelected ? '#F4F1EC' : '#1A1817' }}>
@@ -886,9 +1090,13 @@ const Services = () => {
                       return (
                         <TouchableOpacity
                           key={option ?? 'any'}
+                          ref={option === 'Afternoon' ? tutorialRef('time') : undefined}
                           activeOpacity={0.82}
                           className={`rounded-full border px-3 py-2 ${isSelected ? 'border-ink bg-ink' : 'border-line'}`}
-                          onPress={() => setPreferredTime(option)}
+                          onPress={() => {
+                            setPreferredTime(option);
+                            completeTutorialStep('time');
+                          }}
                         >
                           <Text className={`font-psemibold text-xs ${isSelected ? 'text-cream' : 'text-ink'}`}>
                             {option ?? 'Any time'}
@@ -909,18 +1117,20 @@ const Services = () => {
               </Text>
 
               <TouchableOpacity
+                ref={tutorialRef('continueBooking')}
                 activeOpacity={0.82}
-                style={{ marginTop: 14, alignItems: 'center', borderRadius: 12, paddingVertical: 12, backgroundColor: selectedBookingDates.length === 0 ? '#E4DDD3' : '#1A1817' }}
+                style={{ marginTop: 14, alignItems: 'center', borderRadius: 12, paddingVertical: 12, backgroundColor: isContinueOff ? '#E4DDD3' : '#1A1817' }}
                 onPress={handleConfirmBookingDates}
-                disabled={selectedBookingDates.length === 0}
+                disabled={isContinueOff}
               >
-                <Text style={{ fontFamily: 'DMSans-SemiBold', fontSize: 14, color: selectedBookingDates.length === 0 ? '#8A8178' : '#F4F1EC' }}>
+                <Text style={{ fontFamily: 'DMSans-SemiBold', fontSize: 14, color: isContinueOff ? '#8A8178' : '#F4F1EC' }}>
                   Continue booking
                 </Text>
               </TouchableOpacity>
 
               </ScrollView>
             </View>
+            <TutorialLayer name="calendar" />
           </View>
         </Modal>
       </ScrollView>
@@ -928,8 +1138,9 @@ const Services = () => {
       {/* Always on screen once something is added, so nobody has to scroll to find the next step */}
       {bookingSelections.length > 0 ? (
         <View className="flex-row items-center border-t border-line bg-card px-4 py-3" style={{ columnGap: 8 }}>
-          {/* Shrinks rather than wraps, so "10 services" and "£12,000" stay
-              on one line beside the two buttons on a small phone. */}
+          {/* Everything here shrinks rather than wraps, so "10 services" and
+              "£12,000" stay on one line beside the two buttons on a small
+              phone, and large text doesn't push a button off the screen. */}
           <View style={{ flex: 1, minWidth: 56 }}>
             <Text className="font-psemibold text-sm text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
               {bookingCount} {bookingCount === 1 ? 'service' : 'services'}
@@ -943,16 +1154,23 @@ const Services = () => {
           <TouchableOpacity
             activeOpacity={0.82}
             className="rounded-xl border border-ink px-3 py-3"
+            style={{ flexShrink: 1 }}
             onPress={() => setShowEditModal(true)}
           >
-            <Text className="font-psemibold text-sm text-ink" numberOfLines={1}>Edit services</Text>
+            <Text className="font-psemibold text-sm text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+              Edit services
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity
             activeOpacity={0.82}
+            ref={tutorialRef('chooseDates')}
             className="rounded-xl bg-ink px-3 py-3"
+            style={{ flexShrink: 1 }}
             onPress={handleBookSelections}
           >
-            <Text className="font-psemibold text-sm text-cream" numberOfLines={1}>Choose dates</Text>
+            <Text className="font-psemibold text-sm text-cream" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+              Choose dates
+            </Text>
           </TouchableOpacity>
         </View>
       ) : null}

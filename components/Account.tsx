@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
-import { StyleSheet, View, Alert, Text, Image, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, StyleSheet, View, Alert, Text, Image, TouchableOpacity } from 'react-native';
 import type { StyleProp, TextStyle, ViewStyle } from 'react-native';
 import { Session } from '@supabase/supabase-js';
 import { router } from 'expo-router';
@@ -11,8 +11,12 @@ import FormField from '../components/FormField';
 import PhoneField, { isFullPhoneNumber } from '../components/PhoneField';
 import InfoModal from '../components/InfoModal';
 import ConfirmModal from '../components/ConfirmModal';
+import LoadProblem from '../components/LoadProblem';
 import PrivacyLink from '../components/PrivacyLink';
 import { images } from '../constants';
+import { useRetryOnReturn } from '../hooks/useRetryOnReturn';
+import { getErrorText } from '../lib/errors';
+import { askForMissingDetails } from '../lib/missingDetails';
 import SalonLogo from './SalonLogo';
 
 // Replaces the @rneui/themed Button, which doesn't support the safe-area version Expo SDK 58 needs.
@@ -45,50 +49,50 @@ function Button({
 }
 
 export default function Account({ session }: { session: Session }) {
-  const [loading, setLoading] = useState(true);
+  // The boxes only show once the details are here: saving empty ones, after
+  // they couldn't be loaded, would wipe them.
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [saving, setSaving] = useState(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   // The number as saved, so an untouched older number (e.g. "07700 900123")
   // can still be saved alongside a name change without being rejected.
   const [savedPhoneNumber, setSavedPhoneNumber] = useState('');
+  const [showNameError, setShowNameError] = useState(false);
   const [showPhoneError, setShowPhoneError] = useState(false);
   const [showUpdatedModal, setShowUpdatedModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteStep, setDeleteStep] = useState<'none' | 'details'>('none');
+  const userId = session.user.id;
   const emailAddress = session.user.email ?? '';
 
+  // By the customer, not the session: that's renewed every hour, and loading
+  // again would undo what's being typed.
   useEffect(() => {
-    if (session) getProfile();
-  }, [session]);
+    void getProfile();
+  }, [userId]);
+  useRetryOnReturn(loadState === 'failed', getProfile);
 
   async function getProfile() {
-    try {
-      setLoading(true);
-      if (!session?.user) throw new Error('No user on the session!');
+    setLoadState('loading');
 
-      const { data, error, status } = await supabase
-        .from('profiles')
-        .select(`first_name, last_name, phone_number`)
-        .eq('id', session?.user.id)
-        .single();
-      if (error && status !== 406) {
-        throw error;
-      }
+    const { data, error } = await supabase
+      .from('profiles')
+      .select(`first_name, last_name, phone_number`)
+      .eq('id', userId)
+      .maybeSingle();
 
-      if (data) {
-        setFirstName(data.first_name ?? '');
-        setLastName(data.last_name ?? '');
-        setPhoneNumber(data.phone_number ?? '');
-        setSavedPhoneNumber(data.phone_number ?? '');
-      }
-    } catch (error) {
-      if (error instanceof Error) {
-        Alert.alert(error.message);
-      }
-    } finally {
-      setLoading(false);
+    if (error) {
+      setLoadState('failed');
+      return;
     }
+
+    setFirstName(data?.first_name ?? '');
+    setLastName(data?.last_name ?? '');
+    setPhoneNumber(data?.phone_number ?? '');
+    setSavedPhoneNumber(data?.phone_number ?? '');
+    setLoadState('ready');
   }
 
   async function updateProfile({
@@ -100,34 +104,40 @@ export default function Account({ session }: { session: Session }) {
     last_name: string;
     phone_number: string;
   }) {
-    try {
-      setLoading(true);
-      if (!session?.user) throw new Error('No user on the session!');
+    setSaving(true);
 
-      const updates = {
-        id: session?.user.id,
-        first_name,
-        last_name,
-        phone_number,
-        username: session?.user.email ?? '',
-        updated_at: new Date(),
-      };
+    const { error } = await supabase.from('profiles').upsert({
+      id: userId,
+      first_name,
+      last_name,
+      phone_number,
+      username: emailAddress,
+      updated_at: new Date(),
+    });
 
-      const { error } = await supabase.from('profiles').upsert(updates);
+    setSaving(false);
 
-      if (error) {
-        throw error;
-      }
-
-      setSavedPhoneNumber(phone_number);
-      setShowUpdatedModal(true);
-    } catch (error) {
-      if (error instanceof Error) {
-        Alert.alert(error.message);
-      }
-    } finally {
-      setLoading(false);
+    if (error) {
+      Alert.alert('Profile not saved', getErrorText(error, 'Please try again.'));
+      return;
     }
+
+    setFirstName(first_name);
+    setLastName(last_name);
+    setSavedPhoneNumber(phone_number);
+    setShowUpdatedModal(true);
+  }
+
+  async function signOut() {
+    const { error } = await supabase.auth.signOut();
+
+    // With no internet the phone stays signed in, so don't look signed out.
+    if (error) {
+      Alert.alert("You're not signed out yet", getErrorText(error, 'Please try again.'));
+      return;
+    }
+
+    router.replace('/');
   }
 
   async function deleteAccount() {
@@ -146,9 +156,7 @@ export default function Account({ session }: { session: Session }) {
       router.replace('/');
     } catch (error) {
       setDeleteStep('none');
-      if (error instanceof Error) {
-        Alert.alert('Delete failed', error.message);
-      }
+      Alert.alert('Delete failed', getErrorText(error, 'Please try again.'));
     } finally {
       setDeleting(false);
     }
@@ -175,19 +183,33 @@ export default function Account({ session }: { session: Session }) {
         resizeMode="contain"
       />
     </View>
+      {loadState === 'failed' ? (
+        <LoadProblem title="Your details couldn't be loaded" onRetry={getProfile} />
+      ) : loadState === 'loading' ? (
+        <ActivityIndicator size="large" color="#1A1817" style={{ paddingVertical: 80 }} />
+      ) : (
+      <>
       <FormField
         title="First Name"
         value={firstName}
         handleChangeText={setFirstName}
         placeholder="Enter your first name"
+        autoCapitalize="words"
         OtherStyles="mt-5"
         titleColor="text-muted"
+        hasError={showNameError}
       />
+      {showNameError && (
+        <Text className="mt-2 font-pregular text-sm text-[#B3261E]">
+          Enter your first name.
+        </Text>
+      )}
        <FormField
         title="Last Name"
         value={lastName}
         handleChangeText={setLastName}
         placeholder="Enter your last name"
+        autoCapitalize="words"
         OtherStyles="mt-5"
         titleColor="text-muted"
       />
@@ -215,35 +237,43 @@ export default function Account({ session }: { session: Session }) {
 
       <View style={[styles.verticallySpaced, styles.mt20]}>
         <Button
-          title={loading ? 'Loading ...' : 'Update'}
+          title={saving ? 'Saving ...' : 'Update'}
           onPress={() => {
+            // The salon needs to know who a booking is for.
+            const isNameMissing = !firstName.trim();
             // A cleared field still reports its country code ("+44"), so a
             // changed number must be a whole one before it's saved
-            if (phoneNumber !== savedPhoneNumber && !isFullPhoneNumber(phoneNumber)) {
-              setShowPhoneError(true);
+            const isPhoneIncomplete = phoneNumber !== savedPhoneNumber && !isFullPhoneNumber(phoneNumber);
+
+            setShowNameError(isNameMissing);
+            setShowPhoneError(isPhoneIncomplete);
+
+            if (isNameMissing || isPhoneIncomplete) {
+              askForMissingDetails([
+                isNameMissing && 'your first name',
+                isPhoneIncomplete && 'your full phone number',
+              ]);
               return;
             }
 
-            setShowPhoneError(false);
             updateProfile({
-              first_name: firstName,
-              last_name: lastName,
+              first_name: firstName.trim(),
+              last_name: lastName.trim(),
               phone_number: phoneNumber,
             });
           }}
-          disabled={loading}
+          disabled={saving}
           buttonStyle={styles.primaryButton}
           titleStyle={styles.primaryButtonText}
         />
       </View>
+      </>
+      )}
 
       <View style={styles.verticallySpaced}>
       <Button
         title="Sign Out"
-        onPress={async () => {
-        await supabase.auth.signOut();
-        router.replace('/');
-        }}
+        onPress={signOut}
         buttonStyle={styles.secondaryButton}
         titleStyle={styles.secondaryButtonText}
       />

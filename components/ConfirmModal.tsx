@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Modal, ScrollView, View, Text, TextInput, TouchableOpacity } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Keyboard, Modal, ScrollView, View, Text, TextInput, TouchableOpacity } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CustomButton from './CustomButton';
 import AvoidKeyboard from './AvoidKeyboard';
 
@@ -31,6 +32,8 @@ const ConfirmModal = ({
   onCancel,
 }: ConfirmModalProps) => {
   const [typedWord, setTypedWord] = useState('');
+  const { top } = useSafeAreaInsets();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   // Starts empty every time it opens.
   useEffect(() => {
@@ -39,16 +42,41 @@ const ConfirmModal = ({
     }
   }, [visible]);
 
+  // With the keyboard open there's often no room for the whole pop-up. The end
+  // of it matters most then: the box being typed in and both buttons. A slow
+  // phone can still be making room when the keyboard is up, and would stop short
+  // of the end, so it's done again a moment later.
+  useEffect(() => {
+    if (!visible || !confirmWord) {
+      return;
+    }
+
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const showEnd = () => scrollRef.current?.scrollToEnd();
+    const keyboard = Keyboard.addListener('keyboardDidShow', () => {
+      showEnd();
+      clearTimeout(again);
+      again = setTimeout(showEnd, 500);
+    });
+
+    return () => {
+      keyboard.remove();
+      clearTimeout(again);
+    };
+  }, [visible, confirmWord]);
+
   const isWordTyped = !confirmWord || typedWord.trim().toLowerCase() === confirmWord.toLowerCase();
   const isConfirmDisabled = isLoading || !isWordTyped;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <AvoidKeyboard>
-      <View style={{ backgroundColor: 'rgba(0, 0, 0, 0.6)', flex: 1 }}>
+      {/* It starts below the clock, so nothing scrolls underneath it. */}
+      <View style={{ backgroundColor: 'rgba(0, 0, 0, 0.6)', flex: 1, paddingTop: top }}>
       {/* Scrolls when the keyboard leaves too little room on a small phone. */}
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 24 }}
+        ref={scrollRef}
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 12 }}
         keyboardShouldPersistTaps="handled"
       >
         <View className="w-full rounded-2xl bg-card p-6">

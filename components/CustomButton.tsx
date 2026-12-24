@@ -24,7 +24,7 @@ const CustomButton = ({title, handlePress, containerStyles, textStyles = '', isL
       
     >
 
-        <Text className ={`font-psemibold text-lg ${textStyles}`} style={{ color: textColor }}>
+        <Text className ={`px-4 text-center font-psemibold text-lg ${textStyles}`} style={{ color: textColor }}>
           {title}
         
         </Text>

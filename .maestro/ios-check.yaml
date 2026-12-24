@@ -22,18 +22,17 @@ name: iPhone signed-out check
     timeout: 60000
 - takeScreenshot: 01-start
 
-# The first-time guide, which shows once and covers the page until it's closed
+# The first-time tutorial, which asks once and covers the page until it's answered
 - tapOn: "Book Appointment"
 - extendedWaitUntil:
-    visible: "Choose your services"
+    visible: "Would you like a tutorial\\?"
     timeout: 60000
 - waitForAnimationToEnd
-- takeScreenshot: 01b-guide
-- tapOn: "Next"
-- extendedWaitUntil:
-    visible: "Pick your dates"
-    timeout: 30000
-- tapOn: "Skip"
+- takeScreenshot: 01b-tutorial-question
+- runFlow: tutorial.yaml
+- tapOn: "Look around first"
+- waitForAnimationToEnd
+- tapOn: "Services(, tab.*)?"
 
 # Services, prices and the booking bar (loaded from the database)
 - extendedWaitUntil:
@@ -75,7 +74,7 @@ name: iPhone signed-out check
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: 05-calendar
-- tapOn: "›"
+- tapOn: "Next month"
 - tapOn: "15"
 - runFlow:
     when:
@@ -196,10 +195,16 @@ name: iPhone signed-out check
                   - takeScreenshot: 11-forgot-password-tap-worked
                   - tapOn: "OK"
 
-            # The Help button starts an email to the salon. A simulator has no
-            # email app, so this shows the salon's contact details instead.
+            # Help opens a pop-up, and Contact support there starts an email to
+            # the salon. A simulator has no email app, so the pop-up changes to
+            # the salon's contact details instead.
             - tapOn:
                 text: "Get help with your password"
+                optional: true
+            - waitForAnimationToEnd
+            - takeScreenshot: 11-help
+            - tapOn:
+                text: "Contact support"
                 optional: true
             - extendedWaitUntil:
                 visible: "Contact the salon"
@@ -207,18 +212,28 @@ name: iPhone signed-out check
                 optional: true
             - takeScreenshot: 11-help-no-email-app
 
-# The other tabs. Tab buttons read like "Home, tab, 1 of 5" to VoiceOver.
+# "Continue as guest" on the sign-in page goes to Home, and the tutorial doesn't
+# ask a second time
 - launchApp
 - extendedWaitUntil:
     visible: "Book Appointment"
     timeout: 60000
-- tapOn: "Book Appointment"
+- tapOn: "Sign in"
 - extendedWaitUntil:
-    visible: "Available Services"
-    timeout: 90000
-- tapOn: "Home(, tab.*)?"
+    visible: "Log in to Top One"
+    timeout: 60000
 - waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "Continue as guest"
+- tapOn: "Continue as guest"
+- extendedWaitUntil:
+    visible: "What's on"
+    timeout: 60000
+- waitForAnimationToEnd
+- assertNotVisible: "Would you like a tutorial\\?"
 - takeScreenshot: 12-home
+
+# The other tabs. Tab buttons read like "Home, tab, 1 of 5" to VoiceOver.
 - tapOn: "Collection(, tab.*)?"
 - waitForAnimationToEnd
 - takeScreenshot: 13-collection

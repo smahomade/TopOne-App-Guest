@@ -8,12 +8,16 @@ import CustomButton from '../../components/CustomButton';
 import TextLink from '../../components/TextLink';
 import PrivacyLink from '../../components/PrivacyLink';
 import { router } from 'expo-router';
+import { getErrorText } from '../../lib/errors';
+import { askForMissingDetails } from '../../lib/missingDetails';
+import { hasPendingBooking } from '../../lib/pendingBooking';
 import { supabase } from '../../lib/supabase';
 import { getEmailLimitAlert } from '../../lib/emailLimit';
 import PasswordStrengthMeter from '../../components/PasswordStrengthMeter';
 import PhoneField, { isFullPhoneNumber } from '../../components/PhoneField';
 import InfoModal from '../../components/InfoModal';
 import GoogleSignInButton from '../../components/GoogleSignInButton';
+import GuestButton from '../../components/GuestButton';
 import HelpButton from '../../components/HelpButton';
 import SalonLogo from '../../components/SalonLogo';
 
@@ -66,6 +70,12 @@ const SignUp = () => {
 
     if (!trimmedFirstName || requiredFieldErrors.phone || !trimmedEmail || !form.password) {
       setShowRequiredErrors(true);
+      askForMissingDetails([
+        requiredFieldErrors.firstName && 'your first name',
+        requiredFieldErrors.phone && 'your full phone number',
+        requiredFieldErrors.email && 'your email',
+        requiredFieldErrors.password && 'a password',
+      ]);
       return;
     }
 
@@ -99,7 +109,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
     }
 
     if (error) {
-      Alert.alert('Sign up failed', error.message);
+      Alert.alert('Sign up failed', getErrorText(error, 'Please try again.'));
     } else if (user && session) {
       const { error: profileError } = await supabase
         .from('profiles')
@@ -113,10 +123,11 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
         });
 
       if (profileError) {
-        Alert.alert('Profile setup failed', profileError.message);
+        Alert.alert('Profile setup failed', getErrorText(profileError, 'Please try again.'));
       } else {
         Alert.alert('Signup successful', 'Welcome to Top One!');
-        router.push('/profile');
+        // A request put together before signing up is sent from Messages.
+        router.replace((await hasPendingBooking()) ? '/book' : '/home');
       }
     } else if (user && !session) {
       if (user.identities && user.identities.length === 0) {
@@ -177,6 +188,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
                 isRequired
                 requiredReason="We need your name so we know who the account belongs to."
                 placeholder="First name"
+                autoCapitalize="words"
                 hasError={showRequiredErrors && requiredFieldErrors.firstName}
               />
             </View>
@@ -186,6 +198,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
                 value={form.lastName}
                 handleChangeText={(value: string) => setForm({ ...form, lastName: value })}
                 placeholder="Last name"
+                autoCapitalize="words"
               />
             </View>
           </View>
@@ -239,6 +252,8 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
             </Text>
             <TextLink label="Sign in" href="/sign-in" sizeClassName="text-base" />
           </View>
+
+          <GuestButton />
 
           <PrivacyLink />
         </View>
