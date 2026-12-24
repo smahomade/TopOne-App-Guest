@@ -9,6 +9,7 @@ import TextLink from '../../components/TextLink';
 import PrivacyLink from '../../components/PrivacyLink';
 import { router } from 'expo-router';
 import { getErrorText } from '../../lib/errors';
+import { askForMissingDetails } from '../../lib/missingDetails';
 import { hasPendingBooking } from '../../lib/pendingBooking';
 import { supabase } from '../../lib/supabase';
 import PasswordStrengthMeter from '../../components/PasswordStrengthMeter';
@@ -68,6 +69,12 @@ const SignUp = () => {
 
     if (!trimmedFirstName || requiredFieldErrors.phone || !trimmedEmail || !form.password) {
       setShowRequiredErrors(true);
+      askForMissingDetails([
+        requiredFieldErrors.firstName && 'your first name',
+        requiredFieldErrors.phone && 'your full phone number',
+        requiredFieldErrors.email && 'your email',
+        requiredFieldErrors.password && 'a password',
+      ]);
       return;
     }
 
