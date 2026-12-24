@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from "expo-router";
-import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { images } from "../constants";
@@ -21,6 +21,7 @@ export default function Index() {
   // Initalised as true because session is null meaning no data is there so it should keep loading till session is not null.
   const [loading, setLoading] = useState(true);
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
 
   // useFocusEffect is like the awake function in C#, when your on the index page this function auto calls itself.
   // everytime your on the index page it calls itself
@@ -71,7 +72,16 @@ export default function Index() {
       />
       {/* Overlay or fade effect */}
       <View style={{ backgroundColor: 'rgba(26, 24, 23, 0.4)', flex: 1 }}>
-      <ScrollView contentContainerStyle ={{ height: '100%', paddingTop: insets.top }}>
+      {/* Everything is in one column, so nothing can land on top of anything
+          else. It fills the screen, and scrolls if very large text needs more. */}
+      <ScrollView
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingTop: insets.top,
+          // Keeps the link above the phone's bottom bar
+          paddingBottom: insets.bottom + 30,
+        }}
+      >
 
         {/* Top Logo Image - Positioned at the top */}
         <View className="w-full items-center justify-start pt-10">
@@ -82,11 +92,14 @@ export default function Index() {
           />
         </View>
 
-        {/* Adjusting items inside, e.g. centering the images */}
-        <View className="w-full items-center justify-center min-h-[85vh] px-4 mt-14">
+        {/* Keeps the words and the button low on the photo, clear of the face.
+            On a short phone this space shrinks, so they move up instead of
+            running into the link under them. What's left over goes below. */}
+        <View style={{ flexGrow: 100, minHeight: 24, maxHeight: height * 0.425 - 22 }} />
 
-          
-          <View className="relative mt-5 w-full">
+        <View className="w-full items-center px-4">
+
+          <View className="w-full">
             {/* One line on every iPhone: shrinks a little on narrow ones
                 instead of leaving "TopOne" on a line of its own */}
             <Text
@@ -114,27 +127,20 @@ export default function Index() {
           />
       </View>
 
+        <View style={{ flexGrow: 1, minHeight: 20 }} />
 
-
-          {/* Sign-in link at the bottom, only for signed-out visitors */}
+          {/* Sign-in link at the bottom, only for signed-out visitors. Its place
+              is kept either way, so nothing moves when it appears. */}
+      <View style={{ minHeight: 44, alignItems: 'center' }}>
       {!loading && !session ? (
-      <View style={{
-            position: 'absolute', 
-            // Keeps the link above the phone's bottom bar
-            bottom: insets.bottom + 30, 
-            left: 0, 
-            right: 0, 
-            alignItems: 'center'
-          }}>
-
-            <View className="flex-row items-center" style={{ columnGap: 8 }}>
+            <View className="flex-row flex-wrap items-center justify-center px-4" style={{ columnGap: 8 }}>
               <Text className="text-lg text-cream font-pregular">
                 Already a customer?
               </Text>
               <TextLink label="Sign in" href="/sign-in" colorClassName="text-white" />
             </View>
-          </View>
       ) : null}
+      </View>
       </ScrollView>
       
       </View>

@@ -1,5 +1,6 @@
-import React from 'react'
+import React, { useImperativeHandle, useRef } from 'react'
 import { Platform, ScrollView, ScrollViewProps } from 'react-native'
+import { useBoxInView } from '../hooks/useBoxInView'
 import AvoidKeyboard from './AvoidKeyboard'
 
 // The scrolling page behind a form (sign in, sign up, account and so on), kept
@@ -12,10 +13,20 @@ import AvoidKeyboard from './AvoidKeyboard'
 // shrunk, so the box ends up behind the keyboard once it does.
 //
 // Android: there is no such option, so AvoidKeyboard shrinks the page to the
-// space above the keyboard as before.
-const FormScrollView = ({ children, ...props }: ScrollViewProps) => {
+// space above the keyboard as before, and useBoxInView checks that the box being
+// typed in is still on it.
+type Page = React.ComponentRef<typeof ScrollView>
+type FormScrollViewProps = ScrollViewProps & { ref?: React.Ref<Page> }
+
+const FormScrollView = ({ children, ref, ...props }: FormScrollViewProps) => {
+  const pageRef = useRef<Page>(null)
+  const keepBoxInView = useBoxInView(pageRef)
+  useImperativeHandle(ref, () => pageRef.current as Page, [])
+
   const page = (
     <ScrollView
+      ref={pageRef}
+      onLayout={keepBoxInView}
       // Without this, a tap while the keyboard is open only closes the
       // keyboard, so buttons and links seem to need two taps
       keyboardShouldPersistTaps="handled"

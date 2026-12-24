@@ -43,15 +43,26 @@ const ConfirmModal = ({
   }, [visible]);
 
   // With the keyboard open there's often no room for the whole pop-up. The end
-  // of it matters most then: the box being typed in and both buttons.
+  // of it matters most then: the box being typed in and both buttons. A slow
+  // phone can still be making room when the keyboard is up, and would stop short
+  // of the end, so it's done again a moment later.
   useEffect(() => {
     if (!visible || !confirmWord) {
       return;
     }
 
-    const keyboard = Keyboard.addListener('keyboardDidShow', () => scrollRef.current?.scrollToEnd());
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const showEnd = () => scrollRef.current?.scrollToEnd();
+    const keyboard = Keyboard.addListener('keyboardDidShow', () => {
+      showEnd();
+      clearTimeout(again);
+      again = setTimeout(showEnd, 500);
+    });
 
-    return () => keyboard.remove();
+    return () => {
+      keyboard.remove();
+      clearTimeout(again);
+    };
   }, [visible, confirmWord]);
 
   const isWordTyped = !confirmWord || typedWord.trim().toLowerCase() === confirmWord.toLowerCase();
