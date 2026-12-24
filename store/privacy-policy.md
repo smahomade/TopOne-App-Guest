@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated: 26 November 2026**
+**Last updated: 24 December 2026**
 
 This policy explains what the TopOne app collects, why, and what you can do
 about it.
@@ -23,7 +23,7 @@ When you create an account and use the app:
 
 | Data | Why we collect it |
 | --- | --- |
-| Email address | Signing in, password resets, account confirmation, and emailing you when the salon replies to a message you haven't read |
+| Email address | Signing in, password resets and account confirmation |
 | Password | Signing in with email. Stored only as a secure hash — we never see it |
 | First and last name | Identifying your booking to salon staff |
 | Phone number | Contacting you about your appointment |
@@ -56,8 +56,9 @@ service for us:
 
 - **Supabase** — database, account storage, and authentication. Your data is
   held in the **United Kingdom (London)** region.
-- **Resend** — sending account confirmation, password-reset and reply notification emails. This
-  involves your email address being processed **outside the UK (United
+- **Resend** — sending account confirmation and password-reset emails, and
+  emailing your booking requests to the salon. This involves your email
+  address, name and booking requests being processed **outside the UK (United
   States)** under the safeguards in their data processing terms.
 These providers act on our instructions.
 
