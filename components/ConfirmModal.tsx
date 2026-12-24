@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Modal, ScrollView, View, Text, TextInput, TouchableOpacity } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Keyboard, Modal, ScrollView, View, Text, TextInput, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CustomButton from './CustomButton';
 import AvoidKeyboard from './AvoidKeyboard';
@@ -33,6 +33,7 @@ const ConfirmModal = ({
 }: ConfirmModalProps) => {
   const [typedWord, setTypedWord] = useState('');
   const { top } = useSafeAreaInsets();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   // Starts empty every time it opens.
   useEffect(() => {
@@ -40,6 +41,18 @@ const ConfirmModal = ({
       setTypedWord('');
     }
   }, [visible]);
+
+  // With the keyboard open there's often no room for the whole pop-up. The end
+  // of it matters most then: the box being typed in and both buttons.
+  useEffect(() => {
+    if (!visible || !confirmWord) {
+      return;
+    }
+
+    const keyboard = Keyboard.addListener('keyboardDidShow', () => scrollRef.current?.scrollToEnd());
+
+    return () => keyboard.remove();
+  }, [visible, confirmWord]);
 
   const isWordTyped = !confirmWord || typedWord.trim().toLowerCase() === confirmWord.toLowerCase();
   const isConfirmDisabled = isLoading || !isWordTyped;
@@ -51,6 +64,7 @@ const ConfirmModal = ({
       <View style={{ backgroundColor: 'rgba(0, 0, 0, 0.6)', flex: 1, paddingTop: top }}>
       {/* Scrolls when the keyboard leaves too little room on a small phone. */}
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 12 }}
         keyboardShouldPersistTaps="handled"
       >
