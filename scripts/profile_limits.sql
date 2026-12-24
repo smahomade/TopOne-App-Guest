@@ -1,5 +1,8 @@
 -- Keep the names and numbers in profiles to a sensible length.
 --
+-- Applied to the live project as the `profile_limits` migration
+-- (without the begin/commit, since migrations run in one transaction).
+--
 -- The staff app loads each customer's name and phone number for its message
 -- list, and emails to the salon include the name. This keeps them short
 -- enough to load quickly and read easily.
