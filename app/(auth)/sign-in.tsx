@@ -12,6 +12,7 @@ import HelpButton from '../../components/HelpButton'
 import TextLink from '../../components/TextLink'
 import { router } from 'expo-router'
 import { getSignInErrorText } from '../../lib/errors'
+import { askForMissingDetails } from '../../lib/missingDetails'
 import { supabase } from '../../lib/supabase'
 import { hasPendingBooking } from '../../lib/pendingBooking'
 import SalonLogo from '../../components/SalonLogo';
@@ -51,6 +52,10 @@ const SignIn = () => {
 
     if (!trimmedEmail || !form.password) {
       setShowRequiredErrors(true);
+      askForMissingDetails([
+        requiredFieldErrors.email && 'your email',
+        requiredFieldErrors.password && 'your password',
+      ]);
       return;
     }
 

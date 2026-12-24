@@ -16,6 +16,7 @@ import PrivacyLink from '../components/PrivacyLink';
 import { images } from '../constants';
 import { useRetryOnReturn } from '../hooks/useRetryOnReturn';
 import { getErrorText } from '../lib/errors';
+import { askForMissingDetails } from '../lib/missingDetails';
 import SalonLogo from './SalonLogo';
 
 // Replaces the @rneui/themed Button, which doesn't support the safe-area version Expo SDK 58 needs.
@@ -248,6 +249,10 @@ export default function Account({ session }: { session: Session }) {
             setShowPhoneError(isPhoneIncomplete);
 
             if (isNameMissing || isPhoneIncomplete) {
+              askForMissingDetails([
+                isNameMissing && 'your first name',
+                isPhoneIncomplete && 'your full phone number',
+              ]);
               return;
             }
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Alert, StyleSheet, View, AppState, Text, Image } from 'react-native'
 import { getErrorText, getSignInErrorText } from '../lib/errors'
+import { askForMissingDetails } from '../lib/missingDetails'
 import { supabase } from '../lib/supabase'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import FormScrollView from './FormScrollView'
@@ -66,6 +67,10 @@ export default function Auth() {
 
     if (!trimmedEmail || !password) {
       setShowRequiredErrors(true)
+      askForMissingDetails([
+        signInFieldErrors.email && 'your email',
+        signInFieldErrors.password && 'your password',
+      ])
       return
     }
 
@@ -87,6 +92,12 @@ export default function Auth() {
 
     if (!trimmedFirstName || signUpFieldErrors.phoneNumber || !trimmedEmail || !password) {
       setShowRequiredErrors(true)
+      askForMissingDetails([
+        signUpFieldErrors.firstName && 'your first name',
+        signUpFieldErrors.phoneNumber && 'your full phone number',
+        signUpFieldErrors.email && 'your email',
+        signUpFieldErrors.password && 'a password',
+      ])
       return
     }
 
