@@ -15,9 +15,15 @@ name: The salon's details and photos
 - extendedWaitUntil:
     visible: "Location Details"
     timeout: 10000
-- assertVisible: "020 7946 0123"
 - takeScreenshot: 10-02-salon
-- scroll
+- scrollUntilVisible:
+    element: "020 7946 0123"
+- repeat:
+    times: 4
+    while:
+      visible: "Scroll for more.*"
+    commands:
+      - scroll
 - assertNotVisible: "Scroll for more.*"
 - takeScreenshot: 10-03-opening-hours
 - tapOn: "Close"
@@ -58,3 +64,35 @@ name: The salon's details and photos
 - extendedWaitUntil:
     visible: ".*2021.*"
     timeout: 10000
+
+# The Profile tab's own forms also say what's missing
+- tapOn: "Profile(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Current access.*"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: "Sign in"
+      below: "Password"
+- tapOn:
+    text: "Sign in"
+    below: "Password"
+- extendedWaitUntil:
+    visible: "Please enter your email and your password\\."
+    timeout: 10000
+- takeScreenshot: 10-08-missing-to-sign-in
+- tapOn: "OK"
+- scrollUntilVisible:
+    element: "Sign Up"
+- tapOn: "Sign Up"
+- extendedWaitUntil:
+    visible: "Create account"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Sign up"
+- tapOn: "Sign up"
+- extendedWaitUntil:
+    visible: "Please enter your first name, your full phone number, your email and a password\\."
+    timeout: 10000
+- takeScreenshot: 10-09-missing-to-sign-up
+- tapOn: "OK"

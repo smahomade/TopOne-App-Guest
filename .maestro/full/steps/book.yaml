@@ -5,6 +5,12 @@ appId: uk.co.topone.app
 - extendedWaitUntil:
     visible: "Available Services"
     timeout: 30000
+# On a small iPhone it can be further down
+- scrollUntilVisible:
+    element:
+      text: "Add"
+      below: ${SERVICE}
+    centerElement: true
 - tapOn:
     text: "Add"
     below: ${SERVICE}

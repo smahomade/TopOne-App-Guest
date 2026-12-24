@@ -24,6 +24,24 @@ name: A guest books and makes an account
     timeout: 15000
 - takeScreenshot: 6-01-sign-up
 
+# With nothing filled in, it says what's missing. The boxes it's about can be
+# off the screen.
+- scrollUntilVisible:
+    element: "Sign Up"
+    centerElement: true
+- tapOn: "Sign Up"
+- extendedWaitUntil:
+    visible: "Please enter your first name, your full phone number, your email and a password\\."
+    timeout: 10000
+- takeScreenshot: 6-01-missing-details
+- tapOn: "OK"
+- scrollUntilVisible:
+    element:
+      text: "First name"
+      index: 1
+    direction: UP
+    centerElement: true
+
 # The box, not the title above it
 - tapOn:
     text: "First name"

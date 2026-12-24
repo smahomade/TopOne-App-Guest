@@ -47,9 +47,13 @@ name: Changing details and deleting the account
     centerElement: true
 - tapOn: "Update"
 - extendedWaitUntil:
-    visible: "Enter your first name."
+    visible: "Please enter your first name\\."
     timeout: 10000
 - takeScreenshot: 5-04-blank-name
+- tapOn: "OK"
+- scrollUntilVisible:
+    element: "Enter your first name\\."
+    direction: UP
 - runScript:
     file: ../steps/ask.js
     env:
@@ -75,6 +79,10 @@ name: Changing details and deleting the account
 - tapOn: "Delete"
 - inputText: "Delete"
 - takeScreenshot: 5-05-delete-typed
+# On a small iPhone the keyboard covers the button
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Delete my account"
 - tapOn: "Delete my account"
 - extendedWaitUntil:
     visible: "Book Appointment"

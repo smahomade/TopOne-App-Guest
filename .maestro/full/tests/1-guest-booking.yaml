@@ -12,10 +12,19 @@ name: A guest books, signs in and chats
     timeout: 30000
 - takeScreenshot: 1-01-services
 # One stylist: added straight away. Several: they choose one first.
+- scrollUntilVisible:
+    element:
+      text: "Add"
+      below: "Blow dry"
+    centerElement: true
 - tapOn:
     text: "Add"
     below: "Blow dry"
 - assertVisible: "Added ✓"
+- scrollUntilVisible:
+    element: "Wash, cut & finish"
+    direction: UP
+    centerElement: true
 - tapOn:
     text: "Add"
     below: "Wash, cut & finish"

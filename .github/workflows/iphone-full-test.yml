@@ -113,7 +113,7 @@ jobs:
     name: ${{ matrix.iphone }}, ${{ matrix.part }}
     needs: app
     runs-on: macos-26
-    timeout-minutes: 75
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -124,6 +124,11 @@ jobs:
             tests: 1 2 3 4 9
           - part: accounts
             tests: 5 6 7 8 10
+          # The smallest iPhone on sale, all in one go: a second job would have to
+          # wait for a second Mac
+          - iphone: iPhone SE (3rd generation)
+            part: everything
+            tests: 1 2 3 4 5 6 7 8 9 10
     steps:
       - uses: actions/checkout@v5
 
