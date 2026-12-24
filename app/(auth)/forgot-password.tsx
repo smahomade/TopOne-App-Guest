@@ -9,6 +9,7 @@ import TextLink from '../../components/TextLink';
 import { images } from '../../constants';
 import { getErrorText } from '../../lib/errors';
 import { supabase } from '../../lib/supabase';
+import { getEmailLimitAlert } from '../../lib/emailLimit';
 import SalonLogo from '../../components/SalonLogo';
 
 const PASSWORD_RESET_REDIRECT_URL = 'topone://reset-password';
@@ -35,6 +36,14 @@ const ForgotPassword = () => {
     const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
       redirectTo: PASSWORD_RESET_REDIRECT_URL,
     });
+
+    const emailLimit = getEmailLimitAlert(error, 'password');
+
+    if (emailLimit) {
+      Alert.alert(emailLimit.title, emailLimit.message);
+      setIsSubmitting(false);
+      return;
+    }
 
     if (error) {
       Alert.alert('Reset failed', getErrorText(error, 'Please try again.'));

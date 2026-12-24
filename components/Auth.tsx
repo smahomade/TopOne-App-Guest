@@ -3,6 +3,7 @@ import { Alert, ScrollView, StyleSheet, View, AppState, Text, Image } from 'reac
 import { getErrorText, getSignInErrorText } from '../lib/errors'
 import { askForMissingDetails } from '../lib/missingDetails'
 import { supabase } from '../lib/supabase'
+import { getEmailLimitAlert } from '../lib/emailLimit'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import FormScrollView from './FormScrollView'
 import { images } from '../constants'
@@ -130,6 +131,14 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
     },
   },
 })
+
+    const emailLimit = getEmailLimitAlert(error, 'signUp')
+
+    if (emailLimit) {
+      Alert.alert(emailLimit.title, emailLimit.message)
+      setLoading(false)
+      return
+    }
 
     if (error) {
       Alert.alert('Sign up failed', getErrorText(error, 'Please try again.'))

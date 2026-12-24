@@ -747,7 +747,7 @@ const Book = () => {
 	const helperText =
 		hasResolvedSavedLocation && !activeLocationId && !error
 			? 'Select a location to view and send messages for that salon.'
-			: "Tell the salon what service you want, which day works for you, and any stylist preference. If you miss their reply, we'll email you.";
+			: "Tell the salon what service you want, which day works for you, and any stylist preference. They'll reply here.";
 
 	// Android's Back button closes the open conversation, like the arrow above it.
 	useFocusEffect(
@@ -820,8 +820,7 @@ const Book = () => {
 	}, []);
 
 	// Salon replies in the open conversation have been seen once it's on
-	// screen, including ones that arrive while it's open. Anything left unread
-	// is emailed to the customer (scripts/message_notifications.sql).
+	// screen, including ones that arrive while it's open.
 	const markedReadIdsRef = useRef(new Set<string>());
 
 	// Only the replies on screen: one that hasn't loaded yet hasn't been seen.

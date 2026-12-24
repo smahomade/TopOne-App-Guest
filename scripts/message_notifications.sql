@@ -1,25 +1,28 @@
--- Email people about messages they haven't read.
+-- Email the salon about new booking requests.
 --
--- Applied to the live project as the `message_notifications` migration
--- (without the begin/commit, since migrations run in one transaction).
+-- Applied to the live project as the `message_notifications` migration, then
+-- changed by the `booking_emails_only` migration (both without the
+-- begin/commit, since migrations run in one transaction).
 --
 -- Before this script nothing told the salon that a booking request had
--- arrived, and nothing told a customer that the salon had replied. Both
--- sides had to open their app to find out.
+-- arrived. Staff had to open their app to find out.
 --
--- After it, once a minute the database looks for messages that are still
--- unread 5 minutes after they were sent. If there are any, it calls the
--- notify-unread-messages Edge Function (supabase/functions/), which emails:
---   * a customer's message -> the salon location it was sent to
---                             (locations.email, or SALON_NOTIFY_EMAIL)
---   * a salon reply        -> the customer's sign-in email address
+-- After it, once a minute the database looks for booking requests that
+-- nobody at the salon has opened 5 minutes after they were sent. If there
+-- are any, it calls the notify-unread-messages Edge Function
+-- (supabase/functions/), which emails each one to the salon location it was
+-- sent to (locations.email, or SALON_NOTIFY_EMAIL).
 --
 -- Rules:
---   * Nothing is sent if someone reads the message in the app first.
---   * Each conversation gets at most one email an hour in each direction.
---     Messages that arrive in between go into the next one.
---   * Messages more than 2 days old are never emailed, so turning this on
---     doesn't send anything about old unread messages.
+--   * One email for each booking request, and never a second one about it.
+--   * Nothing is sent if someone at the salon opens the request in the app
+--     first.
+--   * Nothing else is emailed: not the chat that follows a request, not a
+--     question sent from the Messages tab, and not the salon's replies.
+--     Until 24 December 2026 every unread message was, in both directions.
+--     Staff have the app open all day, so that was far too many emails.
+--   * Requests more than 2 days old are never emailed, so turning this on
+--     doesn't send anything about old ones.
 --   * A failed send is retried after 2, 4, 8, 16 and 32 minutes, then left
 --     with the reason in message_email_notifications.last_error.
 --
@@ -59,11 +62,15 @@ create index if not exists messages_conversation_id_idx
 ------------------------------------------------------------------------
 -- 2. Which messages are due an email
 --
--- A conversation is due in one direction (to the salon, or to the
--- customer) when its oldest waiting message has been unread for
--- notify_after, it hasn't been emailed in that direction for resend_gap,
--- and no email for it is being sent right now. All of its waiting
--- messages then go into one email, so a burst of replies isn't split.
+-- Only booking requests are. The customer app starts each one with
+-- [BOOKING_REQUEST] and gives it a conversation of its own. It's due when
+-- nobody at the salon has opened it for notify_after, it hasn't been
+-- emailed yet, and no email for it is being sent right now.
+--
+-- This is the one place that decides what gets emailed. The rest of the
+-- script and the Edge Function can also handle a customer's other messages
+-- and the salon's replies, grouped by conversation and direction with
+-- resend_gap between emails, in case they're ever wanted again.
 ------------------------------------------------------------------------
 create or replace function public.message_emails_due(
   notify_after interval default interval '5 minutes',
@@ -78,11 +85,14 @@ security definer
 set search_path = ''
 as $$
   with waiting as (
-    -- Unread, not emailed yet, and not waiting for a retry.
+    -- Booking requests nobody has opened, not emailed yet, and not waiting
+    -- for a retry. The Edge Function spots them with the same pattern.
     select m.id, m.conversation_id, m.sender_is_admin, m.created_at
     from public.messages m
     left join public.message_email_notifications n on n.message_id = m.id
     where m.is_read = false
+      and m.sender_is_admin = false
+      and m.content ~ '^\s*(\[LOC:[^\]]+\]\s*)?(\[CONVO:[^\]]+\]\s*)?\[?BOOKING_REQUEST\]?'
       and m.conversation_id is not null
       and m.created_at > now() - look_back
       and (

@@ -1,12 +1,15 @@
-// Emails people about messages they haven't read.
+// Emails the salon about new booking requests.
 //
 // The email-unread-messages cron job (scripts/message_notifications.sql)
 // calls this once a minute whenever something is due. The database decides
 // what is due and who it goes to; this function writes and sends the emails
 // through Resend, then tells the database which ones went out.
 //
-//   customer message nobody at the salon has opened -> the salon location's email
-//   salon reply the customer hasn't opened          -> the customer's sign-in email
+//   booking request nobody at the salon has opened -> the salon location's email
+//
+// That's all the database asks for at the moment. The wording for a
+// customer's other messages and for the salon's replies is still here, in
+// case message_emails_due() is ever changed to include them again.
 //
 // Secrets (Supabase dashboard -> Edge Functions -> Secrets):
 //   RESEND_API_KEY      Resend API key with sending access.
@@ -192,18 +195,15 @@ function salonEmail(group: EmailGroup): Email {
   const hasRequest = group.messages.some((message) => BOOKING_REQUEST_PATTERN.test(message.content));
   const count = group.messages.length;
   const what = hasRequest ? 'a booking request' : count === 1 ? 'a message' : `${count} messages`;
-  const subject = hasRequest
-    ? `New booking request from ${name}`
-    : count === 1
-      ? `New message from ${name}`
-      : `${count} new messages from ${name}`;
+  // The first thing staff see, in the inbox and again at the top of the email.
+  const title = `New ${hasRequest ? 'booking' : count === 1 ? 'message' : 'messages'} from the TopOne app`;
   const intro = `${name} sent ${what} to ${salon}, and nobody has opened ${count === 1 ? 'it' : 'them'} in the app yet.`;
-  const outro = 'Reply in the TopOne Admin app, under Messages, so the customer sees it in their app.';
+  const outro = "To reply, open the TopOne Admin app and go to Messages. The customer won't see a reply to this email.";
 
   return {
-    html: layout(intro, group.messages, outro),
-    subject,
-    text: plainText(intro, group.messages, outro),
+    html: layout(intro, group.messages, outro, title),
+    subject: group.customer_name ? `${title}: ${group.customer_name}` : title,
+    text: plainText(intro, group.messages, outro, title),
   };
 }
 
@@ -246,7 +246,11 @@ function readableContent(content: string): string {
   return text.trim();
 }
 
-function layout(intro: string, messages: PendingMessage[], outro: string): string {
+function layout(intro: string, messages: PendingMessage[], outro: string, title?: string): string {
+  const heading = title
+    ? `<h1 style="margin:0 0 12px;font-size:20px;line-height:1.3">${escapeHtml(title)}</h1>
+      `
+    : '';
   const blocks = messages
     .map(
       (message) => `
@@ -261,7 +265,7 @@ function layout(intro: string, messages: PendingMessage[], outro: string): strin
 <html>
   <body style="margin:0;padding:24px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#111827">
     <div style="max-width:560px;margin:0 auto">
-      <p style="font-size:15px;line-height:1.5">${escapeHtml(intro)}</p>
+      ${heading}<p style="font-size:15px;line-height:1.5">${escapeHtml(intro)}</p>
       ${blocks}
       <p style="font-size:15px;line-height:1.5">${escapeHtml(outro)}</p>
     </div>
@@ -269,10 +273,10 @@ function layout(intro: string, messages: PendingMessage[], outro: string): strin
 </html>`;
 }
 
-function plainText(intro: string, messages: PendingMessage[], outro: string): string {
+function plainText(intro: string, messages: PendingMessage[], outro: string, title?: string): string {
   const blocks = messages.map((message) => `${formatTime(message.created_at)}\n${readableContent(message.content)}`);
 
-  return [intro, ...blocks, outro].join('\n\n');
+  return [...(title ? [title] : []), intro, ...blocks, outro].join('\n\n');
 }
 
 function formatTime(value: string): string {

@@ -48,7 +48,7 @@ Browse the full service menu, pick the services you want, choose the dates and t
 What you can do:
 • See every service on the menu, with prices and how long each one takes
 • Put together a booking request with one or more services and your preferred dates
-• Message the salon and get replies in the app, plus an email if you miss one
+• Message the salon and get replies in the app
 • See the salon's address and opening hours
 • Catch up on what's on: the latest offers and news from the salon
 • Browse the Collection, a gallery of recent looks by our stylists
@@ -145,7 +145,7 @@ Browse the full service menu, pick the services you want, choose the dates and t
 What you can do:
 • See every service on the menu, with prices and how long each one takes
 • Put together a booking request with one or more services and your preferred dates
-• Message the salon and get replies in the app, plus an email if you miss one
+• Message the salon and get replies in the app
 • See the salon's address and opening hours
 • Catch up on what's on: the latest offers and news from the salon
 • Browse the Collection, a gallery of recent looks by our stylists
