@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Alert, StyleSheet, View, AppState, Text, Image } from 'react-native'
 import { supabase } from '../lib/supabase'
+import { getEmailLimitAlert } from '../lib/emailLimit'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import FormScrollView from './FormScrollView'
 import { images } from '../constants'
@@ -109,6 +110,14 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
     },
   },
 })
+
+    const emailLimit = getEmailLimitAlert(error, 'signUp')
+
+    if (emailLimit) {
+      Alert.alert(emailLimit.title, emailLimit.message)
+      setLoading(false)
+      return
+    }
 
     if (error) {
       Alert.alert('Sign up failed', error.message)
