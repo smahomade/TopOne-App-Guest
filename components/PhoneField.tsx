@@ -1,5 +1,6 @@
 import { View, Text, TextInput, TouchableOpacity, Modal, FlatList, SafeAreaView } from 'react-native'
 import React, { useEffect, useRef, useState } from 'react'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 const COUNTRIES = [
   { code: 'GB', name: 'United Kingdom', dial: '+44' },
@@ -82,6 +83,7 @@ const PhoneField = ({ value, onChangePhone, OtherStyles = '', hasError = false }
   // the screen echoing what was typed; anything else (a saved number that has
   // just loaded) is shown in the field.
   const lastReported = useRef(value)
+  const { bottom } = useSafeAreaInsets()
 
   useEffect(() => {
     if (value === lastReported.current) {
@@ -158,6 +160,9 @@ const PhoneField = ({ value, onChangePhone, OtherStyles = '', hasError = false }
           placeholder="Enter your number"
           placeholderTextColor="#8A8178"
           keyboardType="phone-pad"
+          // An iPhone's number keyboard has no key to close it, and it can cover
+          // the page's button. This adds a Done button above it.
+          returnKeyType="done"
         />
       </View>
 
@@ -178,7 +183,8 @@ const PhoneField = ({ value, onChangePhone, OtherStyles = '', hasError = false }
               borderTopLeftRadius: 24,
               borderTopRightRadius: 24,
               paddingTop: 12,
-              paddingBottom: 32,
+              // Clear of the phone's own bar, which Android draws on top
+              paddingBottom: Math.max(32, bottom + 12),
               maxHeight: '70%',
             }}
           >
