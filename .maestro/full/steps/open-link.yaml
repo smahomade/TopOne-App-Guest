@@ -5,7 +5,9 @@ appId: uk.co.topone.app
     file: ask.js
     env:
       DO: link
-      WITH: '{"to": "${EMAIL}", "inApp": true}'
+      # Worked out as one piece of code: a value runs on to the last closing
+      # bracket of the line, so EMAIL can't be put inside brackets by itself
+      WITH: "${JSON.stringify({ to: EMAIL, inApp: true })}"
 - openLink: ${output.url}
 # iPhones ask first: Open in "TopOne"?
 - runFlow:

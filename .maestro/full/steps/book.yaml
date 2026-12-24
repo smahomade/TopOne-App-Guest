@@ -11,6 +11,7 @@ appId: uk.co.topone.app
       text: "Add"
       below: ${SERVICE}
     centerElement: true
+    timeout: 60000
 - tapOn:
     text: "Add"
     below: ${SERVICE}

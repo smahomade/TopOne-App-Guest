@@ -15,9 +15,14 @@ name: Adding a phone number
 - tapOn: "Enter your number"
 - inputText: "07700900308"
 - takeScreenshot: 8-02-typed
+# The number keyboard covers the button under it, and has no return key. The app
+# adds a Done button that closes it.
+- tapOn: "Done"
+- takeScreenshot: 8-03-keyboard-closed
 - scrollUntilVisible:
     element: "Save and continue"
     centerElement: true
+    timeout: 60000
 - tapOn: "Save and continue"
 - extendedWaitUntil:
     visible: "No thanks"

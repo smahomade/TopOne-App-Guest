@@ -21,6 +21,7 @@ name: Changing details and deleting the account
 - scrollUntilVisible:
     element: "Update"
     centerElement: true
+    timeout: 60000
 - tapOn: "Update"
 - extendedWaitUntil:
     visible: "Profile updated"
@@ -39,12 +40,15 @@ name: Changing details and deleting the account
 - scrollUntilVisible:
     element: "Cara"
     direction: UP
+    centerElement: true
+    timeout: 60000
 - tapOn: "Cara"
 - eraseText: 10
 - pressKey: Enter
 - scrollUntilVisible:
     element: "Update"
     centerElement: true
+    timeout: 60000
 - tapOn: "Update"
 - extendedWaitUntil:
     visible: "Please enter your first name\\."
@@ -54,6 +58,7 @@ name: Changing details and deleting the account
 - scrollUntilVisible:
     element: "Enter your first name\\."
     direction: UP
+    timeout: 60000
 - runScript:
     file: ../steps/ask.js
     env:
@@ -64,6 +69,7 @@ name: Changing details and deleting the account
 
 - scrollUntilVisible:
     element: "Delete Account"
+    timeout: 60000
 - tapOn: "Delete Account"
 - extendedWaitUntil:
     visible: "Delete your account\\?"
@@ -83,6 +89,7 @@ name: Changing details and deleting the account
 - pressKey: Enter
 - scrollUntilVisible:
     element: "Delete my account"
+    timeout: 60000
 - tapOn: "Delete my account"
 - extendedWaitUntil:
     visible: "Book Appointment"

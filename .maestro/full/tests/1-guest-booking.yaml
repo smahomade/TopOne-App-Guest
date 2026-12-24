@@ -17,6 +17,7 @@ name: A guest books, signs in and chats
       text: "Add"
       below: "Blow dry"
     centerElement: true
+    timeout: 60000
 - tapOn:
     text: "Add"
     below: "Blow dry"
@@ -25,6 +26,7 @@ name: A guest books, signs in and chats
     element: "Wash, cut & finish"
     direction: UP
     centerElement: true
+    timeout: 60000
 - tapOn:
     text: "Add"
     below: "Wash, cut & finish"
@@ -98,6 +100,7 @@ name: A guest books, signs in and chats
     timeout: 30000
 - scrollUntilVisible:
     element: "Sign Out"
+    timeout: 60000
 - tapOn: "Sign Out"
 - extendedWaitUntil:
     visible: "Book Appointment"

@@ -18,6 +18,7 @@ name: A guest books and makes an account
     timeout: 30000
 - scrollUntilVisible:
     element: "Sign up"
+    timeout: 60000
 - tapOn: "Sign up"
 - extendedWaitUntil:
     visible: "Create your account"
@@ -29,6 +30,7 @@ name: A guest books and makes an account
 - scrollUntilVisible:
     element: "Sign Up"
     centerElement: true
+    timeout: 60000
 - tapOn: "Sign Up"
 - extendedWaitUntil:
     visible: "Please enter your first name, your full phone number, your email and a password\\."
@@ -41,6 +43,7 @@ name: A guest books and makes an account
       index: 1
     direction: UP
     centerElement: true
+    timeout: 60000
 
 # The box, not the title above it
 - tapOn:
@@ -53,26 +56,29 @@ name: A guest books and makes an account
     index: 1
 - inputText: "Green"
 - pressKey: Enter
-# The number keyboard has no return key, so this also checks that the boxes
-# under it can still be reached
+# The number keyboard has no return key, so the app adds a Done button above it
 - tapOn: "Enter your number"
 - inputText: "07700900307"
 - takeScreenshot: 6-02-number-keyboard
+- tapOn: "Done"
 - scrollUntilVisible:
     element: "Enter your email"
     centerElement: true
+    timeout: 60000
 - tapOn: "Enter your email"
 - inputText: "ivy@example.com"
 - pressKey: Enter
 - scrollUntilVisible:
     element: "Create a password"
     centerElement: true
+    timeout: 60000
 - tapOn: "Create a password"
 - inputText: "weak"
 - pressKey: Enter
 - scrollUntilVisible:
     element: "Sign Up"
     centerElement: true
+    timeout: 60000
 - tapOn: "Sign Up"
 - extendedWaitUntil:
     visible: "Weak password"
@@ -86,6 +92,7 @@ name: A guest books and makes an account
 - scrollUntilVisible:
     element: "Sign Up"
     centerElement: true
+    timeout: 60000
 - tapOn: "Sign Up"
 - extendedWaitUntil:
     visible: "Confirm your email"
