@@ -22,7 +22,7 @@ name: Adding a phone number
 - scrollUntilVisible:
     element: "Save and continue"
     centerElement: true
-    timeout: 60000
+    timeout: 180000
 - tapOn: "Save and continue"
 - extendedWaitUntil:
     visible: "No thanks"

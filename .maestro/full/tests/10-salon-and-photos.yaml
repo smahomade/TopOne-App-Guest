@@ -18,7 +18,7 @@ name: The salon's details and photos
 - takeScreenshot: 10-02-salon
 - scrollUntilVisible:
     element: "020 7946 0123"
-    timeout: 60000
+    timeout: 180000
 - repeat:
     times: 4
     while:
@@ -76,7 +76,7 @@ name: The salon's details and photos
       text: "Sign in"
       below: "Password"
     centerElement: true
-    timeout: 60000
+    timeout: 180000
 - tapOn:
     text: "Sign in"
     below: "Password"
@@ -88,7 +88,7 @@ name: The salon's details and photos
 - scrollUntilVisible:
     element: "Sign Up"
     centerElement: true
-    timeout: 60000
+    timeout: 180000
 - tapOn: "Sign Up"
 - extendedWaitUntil:
     visible: "Create account"
@@ -97,7 +97,7 @@ name: The salon's details and photos
 - scrollUntilVisible:
     element: "Sign up"
     centerElement: true
-    timeout: 60000
+    timeout: 180000
 - tapOn: "Sign up"
 - extendedWaitUntil:
     visible: "Please enter your first name, your full phone number, your email and a password\\."

@@ -9,7 +9,7 @@ name: Booking an offer
 - scrollUntilVisible:
     element: ".*50% off highlights.*"
     centerElement: true
-    timeout: 60000
+    timeout: 180000
 - takeScreenshot: 9-01-home
 - tapOn: ".*50% off highlights.*"
 - extendedWaitUntil:

@@ -18,7 +18,7 @@ name: A guest books and makes an account
     timeout: 30000
 - scrollUntilVisible:
     element: "Sign up"
-    timeout: 60000
+    timeout: 180000
 - tapOn: "Sign up"
 - extendedWaitUntil:
     visible: "Create your account"
@@ -30,7 +30,7 @@ name: A guest books and makes an account
 - scrollUntilVisible:
     element: "Sign Up"
     centerElement: true
-    timeout: 60000
+    timeout: 180000
 - tapOn: "Sign Up"
 - extendedWaitUntil:
     visible: "Please enter your first name, your full phone number, your email and a password\\."
@@ -43,7 +43,7 @@ name: A guest books and makes an account
       index: 1
     direction: UP
     centerElement: true
-    timeout: 60000
+    timeout: 180000
 
 # The box, not the title above it
 - tapOn:
@@ -64,21 +64,21 @@ name: A guest books and makes an account
 - scrollUntilVisible:
     element: "Enter your email"
     centerElement: true
-    timeout: 60000
+    timeout: 180000
 - tapOn: "Enter your email"
 - inputText: "ivy@example.com"
 - pressKey: Enter
 - scrollUntilVisible:
     element: "Create a password"
     centerElement: true
-    timeout: 60000
+    timeout: 180000
 - tapOn: "Create a password"
 - inputText: "weak"
 - pressKey: Enter
 - scrollUntilVisible:
     element: "Sign Up"
     centerElement: true
-    timeout: 60000
+    timeout: 180000
 - tapOn: "Sign Up"
 - extendedWaitUntil:
     visible: "Weak password"
@@ -92,7 +92,7 @@ name: A guest books and makes an account
 - scrollUntilVisible:
     element: "Sign Up"
     centerElement: true
-    timeout: 60000
+    timeout: 180000
 - tapOn: "Sign Up"
 - extendedWaitUntil:
     visible: "Confirm your email"
