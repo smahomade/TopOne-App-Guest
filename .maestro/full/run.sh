@@ -38,11 +38,14 @@ else
   for number in "$@"; do tests+=("$(ls "$full"/tests/"$number"-*.yaml)"); done
 fi
 
-# Runs one test, for ten minutes at most. Pictures are saved where Maestro runs.
+# Runs one test, for a quarter of an hour at most: GitHub's Macs can take ten
+# minutes over the longest ones. The one that does the same thing again and again
+# gets an hour. Pictures are saved where Maestro runs.
 run_test() {
-  local file="$1" folder="$2"
+  local file="$1" folder="$2" limit=900
+  case "$file" in *again-and-again*) limit=3600 ;; esac
   mkdir -p "$folder"
-  (cd "$folder" && perl -e 'alarm shift; exec @ARGV' 600 \
+  (cd "$folder" && perl -e 'alarm shift; exec @ARGV' "$limit" \
     maestro --device "$udid" test "$file" --test-output-dir "$folder/debug")
 }
 

@@ -11,8 +11,11 @@
 //
 // The customer app and the staff app use the same file: change both together.
 
+const { execFile } = require('child_process');
 const crypto = require('crypto');
+const fs = require('fs');
 const http = require('http');
+const path = require('path');
 const zlib = require('zlib');
 
 const PORT = 54999;
@@ -411,6 +414,8 @@ function listen(request, socket) {
     if (payload?.access_token) {
       listener.userId = sessions[payload.access_token] ?? null;
     }
+
+    if (isWatching) log('  live', event, topic);
 
     if (event === 'phx_join') {
       listener.topics[topic] = (payload.config?.postgres_changes ?? []).map((item, index) => ({ ...item, id: index + 1 }));
@@ -979,6 +984,16 @@ function findProblem(expected) {
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
+// What `record` saves: what every thread of the app is doing for two seconds,
+// and what keeps the Mac busy. Only a Mac has these programs.
+const RECORD = `
+  app=$(pgrep -f 'TopOne.*[.]app/TopOne' | head -1)
+  top -l 2 -s 1 -n 25 -o cpu -stats pid,command,cpu,state,time | tail -40 > "$1-mac.txt"
+  sample "$app" 2 -file "$1-app.txt"
+`;
+let isWatching = false;
+const records = [];
+
 const FOR_TESTS = {
   reset: () => {
     reset();
@@ -990,6 +1005,36 @@ const FOR_TESTS = {
     mode = wanted;
     log('TEST', brief(wanted));
     if (mode.down || mode.noLive) cutLive();
+    return {};
+  },
+
+  /** {"on":true}: writes down all the app asks for from now on, and its live messages. */
+  watch: ({ on }) => {
+    isWatching = on;
+    return {};
+  },
+
+  /** {"table":"locations"}: sends the news that the first row of a table changed. */
+  news: ({ table }) => {
+    log('NEWS about', table);
+    tellListeners(table, 'UPDATE', db[table][0]);
+    return {};
+  },
+
+  /** {"as":"stuck"}: saves what the app and the Mac are doing right now, in maestro-out/. */
+  record: async ({ as }) => {
+    const name = `${records.length + 1}-${as}`;
+    records.push(name);
+    log('RECORDING', name);
+    fs.mkdirSync('maestro-out', { recursive: true });
+    await new Promise((resolve) => {
+      execFile('sh', ['-c', RECORD, 'sh', path.resolve('maestro-out', name)], { timeout: 30000 }, resolve);
+    });
+    return {};
+  },
+
+  'expect-no-records': () => {
+    if (records.length > 0) throw new Error(`It got stuck: ${records.join(', ')}`);
     return {};
   },
 
@@ -1099,6 +1144,8 @@ const server = http.createServer((request, response) => {
       }
       return;
     }
+
+    if (isWatching) log('  asked', request.method, decodeURIComponent(url.pathname + url.search).slice(0, 120));
 
     if (mode.down) {
       request.socket.destroy();

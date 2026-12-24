@@ -1,0 +1,68 @@
+# Opens the services page straight after a fresh start, again and again. Once,
+# on a busy Mac, it still said "Loading services..." half a minute after its
+# answer had come. If that happens again, this records what the app was doing.
+appId: uk.co.topone.app
+name: The services page opens every time
+---
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: watch
+      WITH: '{"on": true}'
+- repeat:
+    times: 40
+    commands:
+      - runFlow: ../steps/start.yaml
+      - runFlow: ../steps/open-home.yaml
+      - tapOn: "Services(, tab.*)?"
+      - extendedWaitUntil:
+          visible: "Available Services"
+          timeout: 8000
+          optional: true
+      - runFlow:
+          when:
+            notVisible: "Available Services"
+          commands:
+            - runScript:
+                file: ../steps/ask.js
+                env:
+                  DO: record
+                  WITH: '{"as": "stuck"}'
+            - takeScreenshot: 11-stuck
+            - extendedWaitUntil:
+                visible: "Available Services"
+                timeout: 10000
+                optional: true
+            # Does news from the salon wake it up?
+            - runScript:
+                file: ../steps/ask.js
+                env:
+                  DO: news
+                  WITH: '{"table": "locations"}'
+            - extendedWaitUntil:
+                visible: "Available Services"
+                timeout: 10000
+                optional: true
+            - runScript:
+                file: ../steps/ask.js
+                env:
+                  DO: record
+                  WITH: '{"as": "after-news"}'
+            # Does a touch?
+            - tapOn:
+                point: "50%,20%"
+            - extendedWaitUntil:
+                visible: "Available Services"
+                timeout: 60000
+                optional: true
+            - takeScreenshot: 11-stuck-later
+            - runScript:
+                file: ../steps/ask.js
+                env:
+                  DO: record
+                  WITH: '{"as": "later"}'
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect-no-records
+      WITH: "{}"

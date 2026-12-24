@@ -100,6 +100,7 @@ name: A guest books, signs in and chats
     timeout: 30000
 - scrollUntilVisible:
     element: "Sign Out"
+    centerElement: true
     timeout: 60000
 - tapOn: "Sign Out"
 - extendedWaitUntil:

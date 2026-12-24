@@ -75,6 +75,7 @@ name: The salon's details and photos
     element:
       text: "Sign in"
       below: "Password"
+    centerElement: true
     timeout: 60000
 - tapOn:
     text: "Sign in"
@@ -86,13 +87,16 @@ name: The salon's details and photos
 - tapOn: "OK"
 - scrollUntilVisible:
     element: "Sign Up"
+    centerElement: true
     timeout: 60000
 - tapOn: "Sign Up"
 - extendedWaitUntil:
     visible: "Create account"
     timeout: 10000
+# In the middle of the screen, clear of the tab bar
 - scrollUntilVisible:
     element: "Sign up"
+    centerElement: true
     timeout: 60000
 - tapOn: "Sign up"
 - extendedWaitUntil:

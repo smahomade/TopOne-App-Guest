@@ -69,6 +69,7 @@ name: Changing details and deleting the account
 
 - scrollUntilVisible:
     element: "Delete Account"
+    centerElement: true
     timeout: 60000
 - tapOn: "Delete Account"
 - extendedWaitUntil:
