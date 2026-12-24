@@ -199,7 +199,7 @@ const AddPhone = () => {
             isLoading={isSaving}
           />
 
-          <View className="justify-center pt-5 flex-row gap-2">
+          <View className="pt-5 flex-row flex-wrap items-center justify-center" style={{ columnGap: 8 }}>
             <Text className="text-base text-muted font-pregular">
               Not you?
             </Text>
