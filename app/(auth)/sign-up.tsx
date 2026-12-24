@@ -9,6 +9,7 @@ import TextLink from '../../components/TextLink';
 import PrivacyLink from '../../components/PrivacyLink';
 import { router } from 'expo-router';
 import { supabase } from '../../lib/supabase';
+import { getEmailLimitAlert } from '../../lib/emailLimit';
 import PasswordStrengthMeter from '../../components/PasswordStrengthMeter';
 import PhoneField, { isFullPhoneNumber } from '../../components/PhoneField';
 import InfoModal from '../../components/InfoModal';
@@ -88,6 +89,14 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
     },
   },
 })
+
+    const emailLimit = getEmailLimitAlert(error, 'signUp');
+
+    if (emailLimit) {
+      Alert.alert(emailLimit.title, emailLimit.message);
+      setisSubmitting(false);
+      return;
+    }
 
     if (error) {
       Alert.alert('Sign up failed', error.message);
