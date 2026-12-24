@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { Alert, StyleSheet, View, AppState, Text, Image } from 'react-native'
+import React, { useRef, useState } from 'react'
+import { Alert, ScrollView, StyleSheet, View, AppState, Text, Image } from 'react-native'
 import { getErrorText, getSignInErrorText } from '../lib/errors'
 import { askForMissingDetails } from '../lib/missingDetails'
 import { supabase } from '../lib/supabase'
@@ -47,6 +47,15 @@ export default function Auth() {
   const [showConfirmEmailModal, setShowConfirmEmailModal] = useState(false)
   const [showExistingAccountModal, setShowExistingAccountModal] = useState(false)
   const [loginError, setLoginError] = useState<string | null>(null)
+  const pageRef = useRef<React.ComponentRef<typeof ScrollView>>(null)
+
+  // The link to the other form is at the bottom of the page, so on a small phone
+  // that form would open part-way down, with its title out of sight.
+  const switchForm = (toSignup: boolean) => {
+    setShowRequiredErrors(false)
+    setIsSignup(toSignup)
+    pageRef.current?.scrollTo({ y: 0, animated: false })
+  }
 
   const signUpFieldErrors = {
     email: email.trim().length === 0,
@@ -153,6 +162,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea}>
       <FormScrollView
+        ref={pageRef}
         bounces={false}
         alwaysBounceVertical={false}
         overScrollMode="never"
@@ -294,10 +304,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
             <TextLink
               label={isSignup ? 'Sign In' : 'Sign Up'}
               sizeClassName="text-sm"
-              onPress={() => {
-                setShowRequiredErrors(false)
-                setIsSignup(!isSignup)
-              }}
+              onPress={() => switchForm(!isSignup)}
             />
           </View>
 
@@ -326,8 +333,7 @@ const { data: { user, session }, error } = await supabase.auth.signUp({
         buttonText="Go to Sign In"
         onClose={() => {
           setShowExistingAccountModal(false)
-          setShowRequiredErrors(false)
-          setIsSignup(false)
+          switchForm(false)
         }}
       />
 
