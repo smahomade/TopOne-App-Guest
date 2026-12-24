@@ -1,0 +1,41 @@
+# Home starts with two offers, and the rest are behind "Show more". One the salon
+# adds is marked as new until it has been on screen.
+appId: uk.co.topone.app
+name: More offers on Home
+---
+- runFlow: ../steps/start.yaml
+- runFlow: ../steps/open-home.yaml
+- extendedWaitUntil:
+    visible: ".*50% off highlights.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Show more, 2 offers"
+    centerElement: true
+    timeout: 180000
+- assertNotVisible: ".*20% off repair.*"
+- takeScreenshot: 11-01-two-offers
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: add-offer
+      WITH: '{"title": "Festive blow dry", "description": "This week"}'
+- extendedWaitUntil:
+    visible: "Show more, 3 offers, 1 new"
+    timeout: 30000
+- takeScreenshot: 11-02-new-one
+- tapOn: "Show more, 3 offers, 1 new"
+- scrollUntilVisible:
+    element: ".*Festive blow dry.*"
+    centerElement: true
+    timeout: 180000
+- takeScreenshot: 11-03-all-offers
+- scrollUntilVisible:
+    element: "Show less"
+    centerElement: true
+    timeout: 180000
+- tapOn: "Show less"
+- extendedWaitUntil:
+    visible: "Show more, 3 offers"
+    timeout: 10000
+- assertNotVisible: ".*Festive blow dry.*"
+- takeScreenshot: 11-04-seen

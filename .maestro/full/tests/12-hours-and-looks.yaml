@@ -1,0 +1,59 @@
+# Under the offers on Home: whether the salon is open, how to reach it, and its
+# newest photos.
+appId: uk.co.topone.app
+name: Opening hours and latest looks on Home
+---
+- runFlow: ../steps/start.yaml
+- runFlow: ../steps/open-home.yaml
+- scrollUntilVisible:
+    element: "Photo 1 of 3"
+    timeout: 180000
+- assertVisible: "1 Example Street, EX1 1EX"
+# What it says depends on when the test runs
+- assertVisible: "Open today until 6pm|Opens today at 9:30am|Closed (now|today)(, opens (tomorrow|Monday) at 9:30am)?|It's a holiday today, so our hours may differ"
+- takeScreenshot: 12-01-hours-and-looks
+
+# A simulated iPhone can't make calls, so the number is shown instead
+- tapOn: "Call the salon on 020 7946 0123"
+- extendedWaitUntil:
+    visible: "Couldn't start a call"
+    timeout: 15000
+- takeScreenshot: 12-02-no-calls
+- tapOn: "OK"
+
+# Of the three numbered "balayage" photos only the first is here
+- tapOn: "Photo 2 of 3"
+- extendedWaitUntil:
+    visible: "2 / 3"
+    timeout: 15000
+- takeScreenshot: 12-03-photo
+- swipe:
+    direction: RIGHT
+- extendedWaitUntil:
+    visible: "1 / 3"
+    timeout: 10000
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "1 / 3"
+    timeout: 10000
+- tapOn: "See all photos"
+- extendedWaitUntil:
+    visible: ".*Balayage.*"
+    timeout: 15000
+- takeScreenshot: 12-04-see-all
+- tapOn: "Home(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Directions to the salon"
+    timeout: 15000
+
+# Last, as it leaves the app
+- tapOn: "Directions to the salon"
+- extendedWaitUntil:
+    notVisible: "Directions to the salon"
+    timeout: 30000
+- takeScreenshot: 12-05-map
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Latest looks"
+    timeout: 30000

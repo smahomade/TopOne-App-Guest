@@ -50,7 +50,7 @@ const COLUMNS = {
   collections: {
     id: 'uuid! = new', year: 'integer', category: 'text!', title: 'text', subtitle: 'text', image_url: 'text!',
     sort_order: 'integer! = 1', created_at: 'timestamp! = now', show_year: 'boolean = true',
-    show_captions: 'boolean! = false', caption: 'text',
+    show_captions: 'boolean! = false', caption: 'text', cover_zoom: 'real', cover_x: 'real', cover_y: 'real',
   },
   conversation_metadata: { conversation_id: 'uuid!', closed_at: 'timestamp' },
   locations: {
@@ -115,6 +115,9 @@ function convert(table, name, value) {
     }
     case 'json':
       return value;
+    case 'real':
+      if (text.trim() === '' || !Number.isFinite(Number(text))) throw invalid();
+      return Number(text);
     case 'time': {
       const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(text.trim());
       if (!match || Number(match[1]) > 24 || Number(match[2]) > 59) throw invalid();
@@ -162,6 +165,9 @@ function check(table, row) {
     must(Array.isArray(row.discount_targets), 'discount_targets');
   } else if (table === 'collections') {
     must(['mens', 'ladies'].includes(row.category), 'category');
+    must(row.cover_zoom === null || (row.cover_zoom >= 0.1 && row.cover_zoom <= 3), 'cover_zoom');
+    must(row.cover_x === null || (row.cover_x >= 0 && row.cover_x <= 1), 'cover_x');
+    must(row.cover_y === null || (row.cover_y >= 0 && row.cover_y <= 1), 'cover_y');
   } else if (table === 'opening_times') {
     must(row.day_of_week >= 0 && row.day_of_week <= 6, 'day_of_week');
   }
@@ -469,7 +475,8 @@ const cutLive = () => [...listeners].forEach((listener) => listener.socket.destr
 // The salon's pictures: a plain PNG in its own colour, with a ring in the
 // middle, so it shows when one is missing, stretched or cut off.
 function drawPicture(name) {
-  const [width, height] = [640, 400];
+  // The 2021 album's are upright, like most of the salon's
+  const [width, height] = name.startsWith('album-2021') ? [400, 640] : [640, 400];
   const colour = [...crypto.createHash('md5').update(name).digest().subarray(0, 3)].map((part) => 70 + (part % 130));
   const rows = Buffer.alloc((width * 3 + 1) * height);
 
@@ -662,9 +669,11 @@ function reset() {
       sort_order: 1, subtitle: 'Colour work', title: 'Balayage', year: 2025,
     });
   });
+  // Its cover is the second one, zoomed out so its sides are left over
   [1, 2].forEach((number) => {
     add('collections', {
       category: 'mens', image_url: pictureUrl(`album-2021-${number}.png`), sort_order: 2, title: '2021', year: 2021,
+      ...(number === 2 ? { cover_x: 0.5, cover_y: 0, cover_zoom: 0.5 } : {}),
     });
   });
 
@@ -1011,6 +1020,18 @@ const FOR_TESTS = {
   /** {"on":true}: writes down all the app asks for from now on, and its live messages. */
   watch: ({ on }) => {
     isWatching = on;
+    return {};
+  },
+
+  /** {"title":"Festive blow dry","description":"This week"}: the salon adds an offer, after the others. */
+  'add-offer': (values) => {
+    const last = Math.max(0, ...db.banners.map((banner) => banner.sort_order));
+    const offer = makeRow('banners', {
+      image_url: pictureUrl('offer-news.png'), location_id: db.locations[0].id, sort_order: last + 1, ...values,
+    });
+    db.banners.push(offer);
+    log('THE SALON ADDED', offer.title);
+    tellListeners('banners', 'INSERT', offer);
     return {};
   },
 

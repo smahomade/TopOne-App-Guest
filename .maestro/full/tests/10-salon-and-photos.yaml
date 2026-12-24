@@ -40,6 +40,7 @@ name: The salon's details and photos
 - extendedWaitUntil:
     visible: ".*Balayage.*"
     timeout: 30000
+# 2021 shows the cover staff chose: its second photo, zoomed out
 - takeScreenshot: 10-04-albums
 - tapOn: ".*Balayage.*"
 - extendedWaitUntil:
