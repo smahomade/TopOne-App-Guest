@@ -13,13 +13,12 @@ name: Opening hours and latest looks on Home
 - assertVisible: "Open today until 6pm|Opens today at 9:30am|Closed (now|today)(, opens (tomorrow|Monday) at 9:30am)?|It's a holiday today, so our hours may differ"
 - takeScreenshot: 12-01-hours-and-looks
 
-# A simulated iPhone can't make calls, so the number is shown instead
+# A simulated iPhone has no phone app, and React Native keeps quiet about that
+# there (RCTLinkingManager.mm), so all this can check is that Home stays put.
+# A real one opens its phone app, and an iPad that can't call shows the number.
 - tapOn: "Call the salon on 020 7946 0123"
-- extendedWaitUntil:
-    visible: "Couldn't start a call"
-    timeout: 15000
-- takeScreenshot: 12-02-no-calls
-- tapOn: "OK"
+- assertVisible: "Directions to the salon"
+- takeScreenshot: 12-02-after-call
 
 # Of the three numbered "balayage" photos only the first is here
 - tapOn: "Photo 2 of 3"
