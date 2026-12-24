@@ -209,14 +209,27 @@ function matches(row, name, condition) {
 
 const NOT_FILTERS = ['columns', 'limit', 'offset', 'on_conflict', 'order', 'select'];
 
-function findRows(table, url) {
-  const filters = [...url.searchParams].filter(([name]) => !NOT_FILTERS.includes(name));
+/** A filter as columns with their conditions, of which one has to fit. */
+function readFilter([name, condition]) {
+  if (name !== 'or') return [[name, condition]];
 
-  for (const [name] of filters) {
+  // or=(is_active.is.null,is_active.eq.true)
+  return condition.replace(/^\(|\)$/g, '').split(',').map((part) => {
+    const dot = part.indexOf('.');
+    return [part.slice(0, dot), part.slice(dot + 1)];
+  });
+}
+
+function findRows(table, url) {
+  const filters = [...url.searchParams].filter(([name]) => !NOT_FILTERS.includes(name)).map(readFilter);
+
+  for (const [name] of filters.flat()) {
     if (!COLUMNS[table][name]) throw new Refused('42703', `column ${table}.${name} does not exist`);
   }
 
-  return db[table].filter((row) => filters.every(([name, condition]) => matches(row, name, condition)));
+  return db[table].filter((row) =>
+    filters.every((options) => options.some(([name, condition]) => matches(row, name, condition)))
+  );
 }
 
 /** Sorts, limits and picks columns, the way the app asked. */
@@ -492,9 +505,14 @@ const PICTURES = [
   'offer-highlights', 'offer-news', 'offer-repair', 'offer-wash', 'salon-richmond',
 ].map((name) => [`${name}.png`, { data: drawPicture(name), type: 'image/png' }]);
 
-let bucket = new Map();
-const pictureUrl = (name) => `${ADDRESS}/storage/v1/object/public/images/${name}`;
-const pictureAt = (url) => bucket.get(decodeURIComponent((url ?? '').split('/public/images/')[1] ?? '').split('?')[0]);
+// Album photos have a folder of their own, and every other picture is in "images"
+let folders = {};
+const folderOf = (name) => (name.startsWith('album-') ? 'collection' : 'images');
+const pictureUrl = (name) => `${ADDRESS}/storage/v1/object/public/${folderOf(name)}/${name}`;
+const pictureAt = (url) => {
+  const [, folder, name] = /\/public\/(\w+)\/([^?]+)/.exec(decodeURIComponent(url ?? '')) ?? [];
+  return folders[folder]?.get(name);
+};
 
 // ----------------------------------------------------------------- accounts
 
@@ -581,7 +599,8 @@ function reset() {
   sessions = {};
   emails = [];
   mode = {};
-  bucket = new Map(PICTURES);
+  folders = { collection: new Map(), images: new Map() };
+  PICTURES.forEach(([name, picture]) => folders[folderOf(name)].set(name, picture));
 
   const add = (table, values) => db[table].push(makeRow(table, values));
 
@@ -763,25 +782,27 @@ function answerAuth({ body, json, request, response, url, userId }) {
 
 function answerStorage({ body, json, raw, request, response, url, userId }) {
   const path = decodeURIComponent(url.pathname.slice('/storage/v1/object/'.length));
+  // list/images, public/images/a.png or images/a.png
+  const [, action, folder, name] = /^(?:(list|public)\/)?(\w+)(?:\/(.+))?$/.exec(path) ?? [];
+  const pictures = folders[folder];
 
-  if (path === 'list/images') {
-    const names = [...bucket.keys()].slice(0, body.limit ?? 100);
-    return json(200, names.map((name) => ({ created_at: now(), id: newId(), metadata: { size: 1 }, name })));
+  if (action === 'list' && pictures) {
+    const names = [...pictures.keys()].slice(0, body.limit ?? 100);
+    return json(200, names.map((file) => ({ created_at: now(), id: newId(), metadata: { size: 1 }, name: file })));
   }
 
-  if (path.startsWith('public/images/')) {
-    const picture = bucket.get(path.slice('public/images/'.length));
+  if (action === 'public' && pictures) {
+    const picture = pictures.get(name);
     if (!picture) return json(404, { error: 'not_found', message: 'Object not found', statusCode: '404' });
     response.writeHead(200, { 'content-type': picture.type });
     return response.end(picture.data);
   }
 
-  if (path.startsWith('images/') && ['POST', 'PUT'].includes(request.method)) {
+  if (!action && pictures && name && ['POST', 'PUT'].includes(request.method)) {
     if (!isStaff(userId)) {
       return json(403, { error: 'Unauthorized', message: 'new row violates row-level security policy', statusCode: '403' });
     }
-    const name = path.slice('images/'.length);
-    bucket.set(name, { data: raw, isUploaded: true, type: request.headers['content-type'] ?? '' });
+    pictures.set(name, { data: raw, isUploaded: true, type: request.headers['content-type'] ?? '' });
     log('PHOTO SAVED', name, `${raw.length} bytes`, request.headers['content-type'], 'starting', raw.subarray(0, 4).toString('hex'));
     return json(200, { Id: newId(), Key: path, path: name });
   }
