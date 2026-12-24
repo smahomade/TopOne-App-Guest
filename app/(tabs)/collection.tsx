@@ -1,14 +1,15 @@
-import { ActivityIndicator, BackHandler, FlatList, Image, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
-import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, BackHandler, Image, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import React, { useCallback, useMemo, useState } from 'react';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 
 import { useRealtimeQuery } from '@/hooks/useRealtimeQuery';
 import { fetchGalleryImages, GALLERY_CONTENT_TABLES, type GalleryImage } from '@/lib/adminContent';
 import { images } from '../../constants';
+import CoverPhoto from '../../components/CoverPhoto';
 import LoadProblem from '../../components/LoadProblem';
+import PhotoViewer from '../../components/PhotoViewer';
 import SalonLogo from '../../components/SalonLogo';
 
 // The image's own text from the staff app, or the year and subtitle as before.
@@ -17,14 +18,9 @@ function getImageCaption(image: GalleryImage) {
 }
 
 const Collection = () => {
-  const { width: windowWidth } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
   const [selectedBundle, setSelectedBundle] = useState<string | null>(null);
-  // Which image the full-screen viewer opened on, and which one is showing now.
+  // The image open full screen.
   const [viewerStartIndex, setViewerStartIndex] = useState<number | null>(null);
-  const [viewerIndex, setViewerIndex] = useState(0);
-  // The space between the viewer's top and bottom bars, measured on screen.
-  const [viewerAreaHeight, setViewerAreaHeight] = useState(0);
 
   // Leaving the tab closes the open bundle, so coming back shows every bundle.
   useFocusEffect(
@@ -36,16 +32,6 @@ const Collection = () => {
     }, [])
   );
 
-  const openViewer = (index: number) => {
-    setViewerIndex(index);
-    setViewerStartIndex(index);
-  };
-
-  const closeViewer = () => setViewerStartIndex(null);
-
-  const handleViewerScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    setViewerIndex(Math.round(event.nativeEvent.contentOffset.x / windowWidth));
-  };
   const {
     data: galleryResult,
     error,
@@ -135,8 +121,6 @@ const Collection = () => {
   );
   // Switched on per bundle in the staff app ("Add subtext for each image").
   const activeBundleShowsCaptions = activeBundleImages.some((image) => image.showCaptions);
-  const viewerImage = activeBundleImages[viewerIndex] ?? null;
-  const viewerCaption = activeBundleShowsCaptions && viewerImage ? getImageCaption(viewerImage) : '';
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-cream" style={{ backgroundColor: '#F4F1EC' }}>
@@ -204,7 +188,7 @@ const Collection = () => {
                     const caption = activeBundleShowsCaptions ? getImageCaption(item) : '';
 
                     return (
-                      <Pressable key={item.id} style={styles.card} onPress={() => openViewer(index)}>
+                      <Pressable key={item.id} style={styles.card} onPress={() => setViewerStartIndex(index)}>
                         <Image
                           source={{ uri: item.imageUrl }}
                           style={styles.image}
@@ -237,14 +221,12 @@ const Collection = () => {
                 // The year isn't repeated under a bundle named after it ("2021").
                 const yearText = bundleYears.join(' · ');
                 const bundleSubText = [yearText !== bundleTitle ? yearText : null, bundleSubtitle].filter(Boolean).join(' · ');
+                // The image staff picked in their app, or else the first one.
+                const coverImage = bundleImages.find((image) => image.cover) ?? bundleImages[0];
 
                 return (
                   <Pressable key={bundleTitle} style={styles.yearBundleCard} onPress={() => setSelectedBundle(bundleTitle)}>
-                  <Image
-                    source={{ uri: bundleImages[0]?.imageUrl }}
-                    style={styles.yearBundleImage}
-                    resizeMode="cover"
-                  />
+                  <CoverPhoto key={coverImage?.imageUrl} uri={coverImage?.imageUrl} cover={coverImage?.cover ?? null} />
                   <View style={styles.yearBundleOverlay} />
                   <View style={styles.yearBundleContent}>
                     <Text style={styles.yearBundleTitle}>{bundleTitle}</Text>
@@ -266,61 +248,12 @@ const Collection = () => {
         </View>
       </ScrollView>
 
-      {/* Opens on the tapped image; swipe left or right for the rest of the bundle. */}
-      <Modal
-        visible={viewerStartIndex !== null && activeBundleImages.length > 0}
-        transparent
-        animationType="fade"
-        onRequestClose={closeViewer}
-        statusBarTranslucent
-      >
-        {/* The counter and ✕ sit in a bar above the photo and the text in a
-            bar below it, so nothing covers the picture (the salon's photos
-            have the TopOne mark in a corner). */}
-        <View style={styles.fullscreenOverlay}>
-          <View style={[styles.viewerTopBar, { paddingTop: insets.top + 8 }]}>
-            <Text style={styles.fullscreenCounterText}>
-              {activeBundleImages.length > 1
-                ? `${Math.min(viewerIndex + 1, activeBundleImages.length)} / ${activeBundleImages.length}`
-                : ''}
-            </Text>
-            <TouchableOpacity
-              style={styles.fullscreenClose}
-              onPress={closeViewer}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-            >
-              <Text style={styles.fullscreenCloseText}>✕</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={{ flex: 1 }} onLayout={(event) => setViewerAreaHeight(event.nativeEvent.layout.height)}>
-            {viewerStartIndex !== null && viewerAreaHeight > 0 ? (
-              <FlatList
-                data={activeBundleImages}
-                keyExtractor={(item) => item.id}
-                horizontal
-                pagingEnabled
-                showsHorizontalScrollIndicator={false}
-                initialScrollIndex={Math.min(viewerStartIndex, activeBundleImages.length - 1)}
-                getItemLayout={(_, index) => ({ length: windowWidth, offset: windowWidth * index, index })}
-                onMomentumScrollEnd={handleViewerScrollEnd}
-                renderItem={({ item }) => (
-                  <Image
-                    source={{ uri: item.imageUrl }}
-                    style={{ width: windowWidth, height: viewerAreaHeight }}
-                    resizeMode="contain"
-                  />
-                )}
-              />
-            ) : null}
-          </View>
-
-          <View style={[styles.viewerBottomBar, { paddingBottom: insets.bottom + 16 }]}>
-            {viewerCaption ? <Text style={styles.fullscreenCaptionText}>{viewerCaption}</Text> : null}
-          </View>
-        </View>
-      </Modal>
+      <PhotoViewer
+        getCaption={activeBundleShowsCaptions ? getImageCaption : undefined}
+        images={activeBundleImages}
+        onClose={() => setViewerStartIndex(null)}
+        startIndex={viewerStartIndex}
+      />
     </SafeAreaView>
   );
 };
@@ -414,10 +347,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 8,
   },
-  yearBundleImage: {
-    height: '100%',
-    width: '100%',
-  },
   yearBundleMeta: {
     color: '#FFFFFF',
     fontFamily: 'DMSans-SemiBold',
@@ -436,48 +365,6 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontFamily: 'PlayfairDisplay-SemiBold',
     fontSize: 30,
-  },
-  fullscreenOverlay: {
-    backgroundColor: '#000000',
-    flex: 1,
-  },
-  viewerTopBar: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingBottom: 8,
-    paddingHorizontal: 18,
-  },
-  viewerBottomBar: {
-    minHeight: 24,
-    paddingHorizontal: 24,
-    paddingTop: 12,
-  },
-  fullscreenCounterText: {
-    color: '#D6CEC4',
-    fontFamily: 'DMSans-SemiBold',
-    fontSize: 14,
-  },
-  fullscreenCaptionText: {
-    color: '#ffffff',
-    fontFamily: 'DMSans-Medium',
-    fontSize: 14,
-    textAlign: 'center',
-  },
-  fullscreenClose: {
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    borderColor: 'rgba(255,255,255,0.3)',
-    borderRadius: 999,
-    borderWidth: 1,
-    height: 44,
-    justifyContent: 'center',
-    width: 44,
-  },
-  fullscreenCloseText: {
-    color: '#ffffff',
-    fontFamily: 'DMSans-SemiBold',
-    fontSize: 20,
   },
 });
 

@@ -4,18 +4,28 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { OFFERS_AT_FIRST, useHomeOffers } from '@/hooks/useHomeOffers';
 import { useRealtimeQuery } from '@/hooks/useRealtimeQuery';
-import { fetchLocations, LOCATION_CONTENT_TABLES } from '@/lib/adminContent';
+import {
+  fetchLatestLooks,
+  fetchLocations,
+  GALLERY_CONTENT_TABLES,
+  LOCATION_CONTENT_TABLES,
+  type GalleryImage,
+} from '@/lib/adminContent';
 import { isOfferOver, readOffer, type Offer } from '@/lib/offers';
 import { completeTutorialStep, setTutorialText, tutorialBlocksBack, tutorialRef, useTutorialStep } from '@/lib/tutorial';
 import { icons, images } from '../../constants';
 import { supabase } from '../../lib/supabase';
+import LatestLooks from '../../components/LatestLooks';
 import LoadProblem from '../../components/LoadProblem';
+import NewTag from '../../components/NewTag';
+import SalonContact from '../../components/SalonContact';
 import SalonLogo from '../../components/SalonLogo';
+import ShowMoreOffers from '../../components/ShowMoreOffers';
 import TutorialLayer from '../../components/TutorialLayer';
 
 type Banner = {
-  created_at?: string | null;
   description: string;
   id: string;
   image_url: string | null;
@@ -35,38 +45,36 @@ type BannerResult = {
 };
 
 const NO_BANNERS: Banner[] = [];
+const NO_PHOTOS: GalleryImage[] = [];
 const SAVED_LOCATION_KEY = 'topone.currentLocationId';
-const NEW_PROMOTION_WINDOW_DAYS = 7;
-const NEW_PROMOTION_WINDOW_MS = NEW_PROMOTION_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
 type BannerCardProps = {
   banner: Banner;
   imageSource: ImageSourcePropType;
-  index: number;
-  isNewPromotion: boolean;
+  isNew: boolean;
   onPress: () => void;
+  // Which of the cards sliding in together it is, from 0
+  order: number;
   testID?: string;
 };
 
-const BannerCard = ({ banner, imageSource, index, isNewPromotion, onPress, testID }: BannerCardProps) => {
+const BannerCard = ({ banner, imageSource, isNew, onPress, order, testID }: BannerCardProps) => {
   const entranceOpacity = useRef(new Animated.Value(0)).current;
   const entranceTranslateY = useRef(new Animated.Value(18)).current;
-  const badgeScale = useRef(new Animated.Value(1)).current;
-  const badgeOpacity = useRef(new Animated.Value(0.72)).current;
 
   useEffect(() => {
     const entranceAnimation = Animated.parallel([
       Animated.timing(entranceOpacity, {
         toValue: 1,
         duration: 420,
-        delay: index * 110,
+        delay: order * 110,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(entranceTranslateY, {
         toValue: 0,
         duration: 420,
-        delay: index * 110,
+        delay: order * 110,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
@@ -74,50 +82,10 @@ const BannerCard = ({ banner, imageSource, index, isNewPromotion, onPress, testI
 
     entranceAnimation.start();
 
-    let badgeAnimation: Animated.CompositeAnimation | undefined;
-
-    if (isNewPromotion) {
-      badgeAnimation = Animated.loop(
-        Animated.sequence([
-          Animated.parallel([
-            Animated.timing(badgeScale, {
-              toValue: 1.08,
-              duration: 900,
-              easing: Easing.inOut(Easing.quad),
-              useNativeDriver: true,
-            }),
-            Animated.timing(badgeOpacity, {
-              toValue: 1,
-              duration: 900,
-              easing: Easing.inOut(Easing.quad),
-              useNativeDriver: true,
-            }),
-          ]),
-          Animated.parallel([
-            Animated.timing(badgeScale, {
-              toValue: 1,
-              duration: 900,
-              easing: Easing.inOut(Easing.quad),
-              useNativeDriver: true,
-            }),
-            Animated.timing(badgeOpacity, {
-              toValue: 0.72,
-              duration: 900,
-              easing: Easing.inOut(Easing.quad),
-              useNativeDriver: true,
-            }),
-          ]),
-        ])
-      );
-
-      badgeAnimation.start();
-    }
-
     return () => {
       entranceAnimation.stop();
-      badgeAnimation?.stop();
     };
-  }, [badgeOpacity, badgeScale, entranceOpacity, entranceTranslateY, index, isNewPromotion]);
+  }, [entranceOpacity, entranceTranslateY, order]);
 
   return (
     <Animated.View
@@ -146,16 +114,10 @@ const BannerCard = ({ banner, imageSource, index, isNewPromotion, onPress, testI
           }}
         />
 
-        {isNewPromotion ? (
-          <Animated.View
-            className="absolute left-4 top-4 rounded-full border border-ink bg-cream/90 px-3 py-1.5"
-            style={{
-              opacity: badgeOpacity,
-              transform: [{ scale: badgeScale }],
-            }}
-          >
-            <Text className="font-psemibold text-[11px] uppercase tracking-widest text-ink">New promotion</Text>
-          </Animated.View>
+        {isNew ? (
+          <View className="absolute left-4 top-4">
+            <NewTag />
+          </View>
         ) : null}
 
         <View
@@ -196,6 +158,7 @@ const Home = () => {
     data: locationResult,
     error: locationsError,
     loading: areLocationsLoading,
+    refetch: refetchLocations,
     retry: retryLocations,
   } = useRealtimeQuery({
     fetcher: fetchLocations,
@@ -266,7 +229,6 @@ const Home = () => {
 
     const rows = ((data as (Banner & Record<string, unknown>)[] | null) ?? []).filter((row) => !isOfferOver(row.ends_on));
     const mappedBanners = rows.map((banner, index): Banner => ({
-      created_at: banner.created_at ?? null,
       description: banner.description ?? '',
       id: banner.id,
       image_url: banner.image_url ?? null,
@@ -295,6 +257,11 @@ const Home = () => {
     reloadKey: activeLocationId ?? 'no-location',
     tables: ['banners'],
   });
+  const { data: latestLooks, refetch: refetchLatestLooks } = useRealtimeQuery({
+    fetcher: fetchLatestLooks,
+    initialData: NO_PHOTOS,
+    tables: GALLERY_CONTENT_TABLES,
+  });
   const haveLocationsLoaded = locationResult.sourceTable !== null;
   // Once loaded, offers stay on screen while newer ones load, or when they can't.
   const hasBanners = haveLocationsLoaded && bannerResult.locationId === activeLocationId;
@@ -303,45 +270,10 @@ const Home = () => {
     : locationsError !== null && !areLocationsLoading;
   const isBannerLoading = !hasBanners && !hasLoadFailed;
   const visibleBanners = hasBanners ? bannerResult.banners : NO_BANNERS;
-  const newestPromotionId = useMemo(() => {
-    const newestBanner = visibleBanners.reduce<Banner | null>((currentNewest, banner) => {
-      if (!banner.created_at) {
-        return currentNewest;
-      }
-
-      const bannerTime = new Date(banner.created_at).getTime();
-
-      if (!Number.isFinite(bannerTime)) {
-        return currentNewest;
-      }
-
-      if (!currentNewest?.created_at) {
-        return banner;
-      }
-
-      const currentNewestTime = new Date(currentNewest.created_at).getTime();
-
-      if (!Number.isFinite(currentNewestTime) || bannerTime > currentNewestTime) {
-        return banner;
-      }
-
-      return currentNewest;
-    }, null);
-
-    if (!newestBanner?.created_at) {
-      return null;
-    }
-
-    const newestBannerTime = new Date(newestBanner.created_at).getTime();
-
-    if (!Number.isFinite(newestBannerTime)) {
-      return null;
-    }
-
-    return Date.now() - newestBannerTime <= NEW_PROMOTION_WINDOW_MS ? newestBanner.id : null;
-  }, [visibleBanners]);
+  const { hiddenCount, isNew, isOpen, newHiddenCount, shownOffers, toggleList } = useHomeOffers(visibleBanners);
   const selectedOffer = selectedBanner?.offer ?? null;
-  const firstOfferId = visibleBanners.find((banner) => banner.offer)?.id ?? null;
+  // What the tutorial points at, so it has to be one that's on screen
+  const firstOfferId = shownOffers.find((banner) => banner.offer)?.id ?? null;
 
   // With no offers on, the tutorial goes straight to the Services tab.
   useEffect(() => {
@@ -458,6 +390,17 @@ const Home = () => {
     router.push('/(extras)/location');
   };
 
+  const handlePullDown = () => {
+    void refetchLocations();
+    void refetchBanners();
+    void refetchLatestLooks();
+  };
+
+  const handleTryAgain = () => {
+    void (haveLocationsLoaded ? retryBanners() : retryLocations());
+    void refetchLatestLooks();
+  };
+
   const getBannerSource = (item: Banner, index: number): ImageSourcePropType => {
     if (item.image_url) {
       return { uri: item.image_url };
@@ -472,22 +415,22 @@ const Home = () => {
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-cream" style={{ backgroundColor: '#F4F1EC' }}>
       <FlatList
         ref={tutorialRef('homeScroll')}
-        data={visibleBanners}
+        data={shownOffers}
         scrollEnabled={!isTutorialRunning}
         keyExtractor={(item) => item.id}
         className="bg-cream"
         style={{ backgroundColor: '#F4F1EC' }}
         contentContainerStyle={{ paddingBottom: 32 }}
-        refreshControl={<RefreshControl enabled={!isTutorialRunning} refreshing={bannersRefreshing} onRefresh={refetchBanners} tintColor="#1A1817" />}
+        refreshControl={<RefreshControl enabled={!isTutorialRunning} refreshing={bannersRefreshing} onRefresh={handlePullDown} tintColor="#1A1817" />}
         renderItem={({ item, index }) => (
           // The tutorial measures this outer view: the card inside slides in
           <View className="mx-4 mb-4" collapsable={false} ref={item.id === firstOfferId ? tutorialRef('offer') : undefined}>
             <BannerCard
               banner={item}
               imageSource={getBannerSource(item, index)}
-              index={index}
-              isNewPromotion={item.id === newestPromotionId}
+              isNew={isNew(item)}
               onPress={() => handleOpenBanner(item)}
+              order={index < OFFERS_AT_FIRST ? index : index - OFFERS_AT_FIRST}
               testID={item.id === firstOfferId ? 'top-offer' : undefined}
             />
           </View>
@@ -532,7 +475,7 @@ const Home = () => {
           hasLoadFailed ? (
             <LoadProblem
               title="The salon's offers couldn't be loaded"
-              onRetry={haveLocationsLoaded ? retryBanners : retryLocations}
+              onRetry={handleTryAgain}
             />
           ) : (
             <View className="px-4 py-6">
@@ -548,6 +491,15 @@ const Home = () => {
               )}
             </View>
           )
+        }
+        ListFooterComponent={
+          <>
+            {hiddenCount > 0 ? (
+              <ShowMoreOffers hiddenCount={hiddenCount} isOpen={isOpen} newCount={newHiddenCount} onPress={toggleList} />
+            ) : null}
+            {currentLocation ? <SalonContact location={currentLocation} /> : null}
+            <LatestLooks photos={latestLooks} />
+          </>
         }
       />
 
