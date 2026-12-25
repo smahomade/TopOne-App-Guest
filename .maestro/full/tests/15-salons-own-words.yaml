@@ -1,0 +1,83 @@
+# Staff can change the words and photos on Home from their own app.
+appId: uk.co.topone.app
+name: The salon's own words and photos on Home
+---
+- runFlow: ../steps/start.yaml
+- runFlow: ../steps/open-home.yaml
+- assertVisible: "Browse the latest updates from the salon."
+- scrollUntilVisible:
+    element: "Photo 1 of 3"
+    timeout: 180000
+- assertVisible: "Latest looks"
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: change-home
+      WITH: '{"offers_title": "This week", "offers_text": "New offers every Friday", "looks_title": "Our favourites", "looks_photos": ["album-2021-1", "album-balayage-3"]}'
+
+# Home catches up when the customer comes back to it
+- tapOn: "Collection(, tab.*)?"
+- extendedWaitUntil:
+    visible: ".*Balayage.*"
+    timeout: 30000
+- tapOn: "Home(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Our favourites"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Photo 1 of 2"
+    timeout: 15000
+- assertNotVisible: "Latest looks"
+- takeScreenshot: 15-01-their-photos
+- tapOn: "Photo 2 of 2"
+- extendedWaitUntil:
+    visible: "2 / 2"
+    timeout: 15000
+- takeScreenshot: 15-02-second-photo
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "2 / 2"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "This week"
+    direction: UP
+    centerElement: true
+    timeout: 180000
+- assertVisible: "New offers every Friday"
+- assertNotVisible: "What's on"
+- takeScreenshot: 15-03-their-words
+
+# Opened again, Home starts with them
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible: "Book Appointment"
+    timeout: 60000
+- tapOn: "Book Appointment"
+- extendedWaitUntil:
+    visible: "This week"
+    timeout: 30000
+- takeScreenshot: 15-04-opened-again
+
+# No line under the heading now, and the photos they chose have been deleted
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: change-home
+      WITH: '{"offers_text": "", "looks_photos": ["deleted-1", "deleted-2"]}'
+- tapOn: "Collection(, tab.*)?"
+- extendedWaitUntil:
+    visible: ".*Balayage.*"
+    timeout: 30000
+- tapOn: "Home(, tab.*)?"
+- extendedWaitUntil:
+    visible: "What's on"
+    timeout: 15000
+- assertNotVisible: "New offers every Friday"
+- assertNotVisible: "Browse the latest updates from the salon."
+- takeScreenshot: 15-05-no-line
+- scrollUntilVisible:
+    element: "Photo 1 of 3"
+    timeout: 180000
+- assertVisible: "Latest looks"
+- takeScreenshot: 15-06-newest-photos

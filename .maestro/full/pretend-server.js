@@ -985,6 +985,13 @@ function findProblem(expected) {
     return `expected ${expected.count ?? 'some'} in ${expected.table}, found ${rows.length}. The latest there: ${brief(latest)}`;
   }
 
+  // A setting with the ids of these photos, in this order
+  if (expected.photos) {
+    const nameOf = (id) => db.collections.find((photo) => photo.id === id)?.image_url.split('/').pop().replace('.png', '') ?? id;
+    const names = (rows[0].value ?? '').split(',').filter(Boolean).map(nameOf);
+    if (names.join() !== expected.photos.join()) return `the photos are: ${names.join(', ') || 'none'}`;
+  }
+
   if (expected.photo) {
     // An iPhone photo that failed to load can be saved as an empty file or as words
     const bad = rows.map((row) => pictureAt(row[expected.photo])).find(
@@ -1039,6 +1046,23 @@ const FOR_TESTS = {
     db.banners.push(offer);
     log('THE SALON ADDED', offer.title);
     tellListeners('banners', 'INSERT', offer);
+    return {};
+  },
+
+  /**
+   * {"offers_title":"This week","looks_photos":["album-2021-1"]}: staff change the
+   * words and photos on the customers' Home page. What's left out is as it was at
+   * first, and a photo that doesn't exist has been deleted since.
+   */
+  'change-home': (values) => {
+    db.app_settings = db.app_settings.filter(({ key }) => !key.startsWith('home_'));
+    Object.entries(values).forEach(([name, value]) => {
+      const idOf = (picture) => db.collections.find((photo) => photo.image_url.endsWith(`/${picture}.png`))?.id ?? newId();
+      db.app_settings.push(makeRow('app_settings', {
+        key: `home_${name}`, value: Array.isArray(value) ? value.map(idOf).join(',') : value,
+      }));
+    });
+    log('STAFF CHANGED HOME', brief(values));
     return {};
   },
 
@@ -1116,6 +1140,7 @@ const FOR_TESTS = {
    * Waits up to 10 seconds for something to be true, for example:
    *   {"table":"messages","of":"cara@example.com","where":{"content":"*Blow dry*"},"count":1}
    *   {"table":"banners","where":{"title":"New"},"photo":"image_url"}
+   *   {"table":"app_settings","where":{"key":"home_looks_photos"},"photos":["album-2021-1"]}
    *   {"of":"cara@example.com","password":"…"}, {"of":…,"exists":false}, {"of":…,"listening":"messages"}
    * With "settle" it must also still be true that many milliseconds later.
    */

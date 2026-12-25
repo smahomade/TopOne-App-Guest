@@ -129,12 +129,12 @@ jobs:
           - part: bookings
             tests: 1 2 3 4 9 13 14
           - part: accounts
-            tests: 5 6 7 8 10 11 12
+            tests: 5 6 7 8 10 11 12 15
           # The smallest iPhone on sale, all in one go: a second job would have to
           # wait for a second Mac
           - iphone: iPhone SE (3rd generation)
             part: everything
-            tests: 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+            tests: 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
     steps:
       - uses: actions/checkout@v5
 
