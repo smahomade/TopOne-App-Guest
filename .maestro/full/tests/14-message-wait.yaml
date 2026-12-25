@@ -1,0 +1,95 @@
+# After a new general message there's a ten minute wait before the next one: red
+# words and a timer above the message box, which is switched off. The chat they
+# already have still works.
+appId: uk.co.topone.app
+name: Waiting to send another new message
+---
+- runFlow:
+    file: ../steps/start-signed-in.yaml
+    env:
+      EMAIL: fern@example.com
+- tapOn: "Messages(, tab.*)?"
+- extendedWaitUntil:
+    visible: "No conversations yet"
+    timeout: 30000
+- assertVisible: "Tell the salon what service you want.*"
+- assertNotVisible: "Please wait before.*"
+- tapOn: "Type a message..."
+- inputText: "Do you do balayage"
+- tapOn: "Send message"
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"table": "messages", "of": "fern@example.com", "count": 1, "where": {"content": "Do you do balayage"}}'
+
+# The first message brings the question about notifications. Maestro taps Allow
+# when it sees it.
+- extendedWaitUntil:
+    visible: "(?s).*Would Like to Send You Notifications.*"
+    timeout: 10000
+    optional: true
+
+# Its chat is open, with the keyboard still up. Back to the list from there.
+- extendedWaitUntil:
+    visible: "Do you do balayage"
+    timeout: 15000
+- assertNotVisible: "Please wait before.*"
+- takeScreenshot: 14-01-sent
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Please wait before sending another new message\\. \\d+ minutes? left\\. Or add to your last one above\\."
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 14-02-waiting
+- assertNotVisible: "Tell the salon what service you want.*"
+
+# The keyboard has gone, and a tap on the box doesn't bring it back: it would
+# cover the tabs
+- tapOn: "Type a message..."
+- tapOn: "Home(, tab.*)?"
+- extendedWaitUntil:
+    visible: "What's on"
+    timeout: 30000
+- tapOn: "Messages(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Please wait before.*"
+    timeout: 10000
+
+# The chat they have isn't held up
+- tapOn: ".*General conversation.*"
+- extendedWaitUntil:
+    visible: "Do you do balayage"
+    timeout: 15000
+- assertNotVisible: "Please wait before.*"
+- tapOn: "Type a message..."
+- inputText: "On a Friday"
+- tapOn: "Send message"
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"table": "messages", "of": "fern@example.com", "count": 2, "settle": 3000}'
+- extendedWaitUntil:
+    visible: "On a Friday"
+    timeout: 15000
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Please wait before.*"
+    timeout: 10000
+
+# Closing the app and opening it again doesn't end the wait
+- launchApp
+- extendedWaitUntil:
+    visible: "Book Appointment"
+    timeout: 120000
+- tapOn: "Book Appointment"
+- extendedWaitUntil:
+    visible: "What's on"
+    timeout: 30000
+- tapOn: "Messages(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Please wait before.*"
+    timeout: 30000
+- takeScreenshot: 14-03-opened-again
