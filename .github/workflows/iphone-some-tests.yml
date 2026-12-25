@@ -24,7 +24,7 @@ permissions:
 
 env:
   # The run of iphone-full-test.yml that made the app
-  APP_FROM: "51784472810"
+  APP_FROM: "51811343542"
 
 jobs:
   test:
@@ -35,9 +35,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - iphone: iPhone SE (3rd generation)
+            part: guest-booking
+            tests: 1
           - iphone: iPhone 12 Pro
-            part: accounts
-            tests: 5 6 7 8 10 11 12
+            part: sign-up
+            tests: 6
     steps:
       - uses: actions/checkout@v5
 
