@@ -76,7 +76,7 @@ Suggested screenshots, in order:
 
 1. Home, showing the What's on banner and the latest Collection
 2. Services menu with prices
-3. Choosing dates and time of day for a booking request
+3. Choosing dates and an exact time for a booking request
 4. Messages, showing a conversation with the salon
 5. Choose a salon, showing addresses and opening hours
 6. Collection gallery
@@ -218,7 +218,7 @@ TopOne Hair & Beauty is the booking app for a hair and beauty salon in London.
 
 You can browse the app as a guest. To try booking requests and messages, sign in with the test account above.
 
-How booking works: choose services on the Services tab, pick preferred dates and a time of day, and send the request. Salon staff reply in the Messages tab. The app does not take payments.
+How booking works: choose services on the Services tab, pick preferred dates and times, and send the request. Salon staff reply in the Messages tab. The app does not take payments.
 
 Account deletion: Profile → Delete Account.
 ```
