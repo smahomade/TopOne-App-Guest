@@ -1,0 +1,108 @@
+# The wheel for choosing a time: slid, tapped, and set back to any time. Three
+# days, and the salon gets the right time for each.
+appId: uk.co.topone.app
+name: Choosing times on the wheel
+---
+- runFlow:
+    file: ../steps/start-signed-in.yaml
+    env:
+      EMAIL: cara@example.com
+- tapOn: "Services(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Available Services"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "Add"
+      below: "Blow dry"
+    centerElement: true
+    timeout: 180000
+- tapOn:
+    text: "Add"
+    below: "Blow dry"
+- extendedWaitUntil:
+    visible: "1 service"
+    timeout: 10000
+- tapOn: "Choose dates"
+- extendedWaitUntil:
+    visible: "Choose preferred dates"
+    timeout: 10000
+- tapOn: "Next month"
+
+# Four in a row, as one can be a Sunday, when the pretend salon is closed. If
+# none is, the fourth is one too many and isn't picked.
+- tapOn: "12"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 13-01-one-day
+- tapOn: "13"
+- tapOn: "14"
+- tapOn: "15"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 13-02-three-days
+
+# The last day is open. A long slide stops at the last hour, and changing the
+# hour keeps the minutes.
+- swipe:
+    from: "12pm"
+    direction: UP
+    duration: 400
+- extendedWaitUntil:
+    visible:
+      text: "5:00pm"
+      selected: true
+    timeout: 10000
+- takeScreenshot: 13-03-slid
+- tapOn: "5:15pm"
+- tapOn: "4pm"
+- extendedWaitUntil:
+    visible:
+      text: "4:15pm"
+      selected: true
+    timeout: 10000
+
+# The first day, back to when the salon opens at half past nine
+- tapOn:
+    text: ".*Change"
+    index: 0
+- tapOn: "11am"
+- tapOn: "10am"
+- tapOn: "9am"
+- extendedWaitUntil:
+    visible:
+      text: "9:30am"
+      selected: true
+    timeout: 10000
+- takeScreenshot: 13-04-first-hour
+
+# The second day: a time, then any time after all
+- tapOn: ".*Any time.*Change"
+- tapOn: "1pm"
+- extendedWaitUntil:
+    visible:
+      text: "1:00pm"
+      selected: true
+    timeout: 10000
+- tapOn: "Any time"
+- extendedWaitUntil:
+    notVisible:
+      text: "1:00pm"
+      selected: true
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 13-05-any-time-again
+
+- tapOn: "Continue booking"
+- extendedWaitUntil:
+    visible: "Preferred dates:"
+    timeout: 30000
+- takeScreenshot: 13-06-request-sent
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect
+      WITH: |
+        {"table": "messages", "of": "cara@example.com", "count": 1, "settle": 3000,
+         "where": {"content": "*\n\nPreferred dates:\n*, 9:30am\n*, any time\n*, 4:15pm\n*"}}

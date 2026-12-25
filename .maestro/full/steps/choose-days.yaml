@@ -1,5 +1,6 @@
-# In the calendar: picks two days next month, with 11am on the last one, and
-# continues. One of the two days may be a Sunday, when the pretend salon is closed.
+# In the calendar: picks two days next month, with a quarter past eleven on the
+# last one, and continues. One of the two days may be a Sunday, when the pretend
+# salon is closed.
 appId: uk.co.topone.app
 ---
 - extendedWaitUntil:
@@ -8,6 +9,7 @@ appId: uk.co.topone.app
 - tapOn: "Next month"
 - tapOn: "12"
 - tapOn: "13"
-- assertVisible: "What time suits you\\?"
+- assertVisible: "What time suits you\\? Slide to choose\\."
 - tapOn: "11am"
+- tapOn: "11:15am"
 - tapOn: "Continue booking"

@@ -65,7 +65,7 @@ name: A guest books, signs in and chats
       DO: expect
       WITH: |
         {"table": "messages", "of": "cara@example.com", "count": 1, "settle": 3000,
-         "where": {"content": "[BOOKING_REQUEST] Cara Hill would like to book for\nBlow dry (Stylist)\nWash, cut & finish (Senior Stylist)\n\nPreferred dates:\n*, 11am*"}}
+         "where": {"content": "[BOOKING_REQUEST] Cara Hill would like to book for\nBlow dry (Stylist)\nWash, cut & finish (Senior Stylist)\n\nPreferred dates:\n*, 11:15am\n*"}}
 
 # Chatting, with the keyboard open the whole time
 - tapOn: "Type a message..."
