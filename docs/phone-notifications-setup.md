@@ -79,7 +79,8 @@ instead. Git ignores it there.
 
 ## 3. Supabase: the function and the database
 
-Done on 25 December 2026. If it ever has to be done again, do it in this order,
+Done on 25 December 2026, with the limits under **Good to know** added the same
+day (`message_limits.sql` has one of them). If it ever has to be done again, do it in this order,
 so nothing calls a function that isn't there yet:
 
 1. Deploy `supabase/functions/send-phone-notifications` with JWT verification
