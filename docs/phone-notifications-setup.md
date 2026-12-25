@@ -2,8 +2,9 @@
 
 Both apps can tell a phone about a new message while the app is closed: staff
 hear about customers' messages and booking requests, and customers hear about
-the salon's replies. The code is in place in both apps, but nothing arrives
-until the steps below are done. Until then the apps work as before.
+the salon's replies. The code is in place in both apps, and the Supabase part
+(step 3) has been live since 25 December 2026. Nothing arrives until the Apple
+and Google steps are done too. Until then the apps work as before.
 
 You'll end up with:
 
@@ -70,7 +71,8 @@ instead. Git ignores it there.
 
 ## 3. Supabase: the function and the database
 
-In this order, so nothing calls a function that isn't there yet:
+Done on 25 December 2026. If it ever has to be done again, do it in this order,
+so nothing calls a function that isn't there yet:
 
 1. Deploy `supabase/functions/send-phone-notifications` with JWT verification
    **off**. It checks a token of its own that only the database knows:

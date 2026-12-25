@@ -1,7 +1,8 @@
 -- Tell phones about new messages.
 --
--- NOT on the live project yet. It needs the send-phone-notifications Edge
--- Function deployed first, and each app needs its Apple and Google keys (see
+-- Applied to the live project as the `phone_notifications` migration on
+-- 25 December 2026, after the send-phone-notifications Edge Function was
+-- deployed. Each app also needs its Apple and Google keys (see
 -- docs/phone-notifications-setup.md).
 --
 -- Before this script a phone only found out about a message while the app was
