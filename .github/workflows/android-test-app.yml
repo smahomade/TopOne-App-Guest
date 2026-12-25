@@ -1,0 +1,95 @@
+name: Android test app
+
+# Builds the real app for a test phone (an Android emulator), to try what Expo
+# Go can't: phone notifications arriving, and opening the right chat when
+# they're tapped.
+#
+# It talks to a pretend server on the computer the test phone runs on, so none
+# of it reaches the salon, and its Google details are made up.
+#
+# Start it by hand from the Actions tab (Run workflow), or push to the
+# android-notification-test branch.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [android-notification-test]
+
+concurrency:
+  group: android-test-app-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: Build the app
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EXPO_NO_TELEMETRY: 1
+      EXPO_PUBLIC_SUPABASE_URL: http://localhost:54999
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: pretend-key
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install packages
+        run: npm ci
+
+      # Longer than real ones, so real ones can be put in their place afterwards
+      - name: Make up the Google details
+        run: |
+          node > "$RUNNER_TEMP/google-services.json" <<'NODE'
+          const { package: name } = require('./app.json').expo.android;
+          const project = 'pretend-project-for-testing-01';
+
+          console.log(JSON.stringify({
+            project_info: {
+              project_number: '10000000000001',
+              project_id: project,
+              storage_bucket: `${project}.firebasestorage.app`,
+            },
+            client: [{
+              client_info: {
+                mobilesdk_app_id: '1:10000000000001:android:00000000000000000000000001',
+                android_client_info: { package_name: name },
+              },
+              oauth_client: [],
+              api_key: [{ current_key: 'pretend-google-key-for-the-test-phone-only-01' }],
+              services: { appinvite_service: { other_platform_oauth_client: [] } },
+            }],
+            configuration_version: '1',
+          }, null, 2));
+          NODE
+          echo "GOOGLE_SERVICES_JSON=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
+
+      - name: Make the Android project
+        run: npx expo prebuild --platform android --no-install
+
+      # Android only lets an app use a plain http address if it says so
+      - name: Allow the pretend server's address
+        run: |
+          manifest=android/app/src/main/AndroidManifest.xml
+          sed -i 's/<application /<application android:usesCleartextTraffic="true" /' "$manifest"
+          grep -c 'usesCleartextTraffic="true"' "$manifest"
+          grep -n -i 'notification' "$manifest"
+
+      - name: Build it
+        run: cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: android-test-app
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 3
