@@ -31,8 +31,9 @@ udid="$(bash "$root/.maestro/new-simulator.sh" "$model")"
 xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
 # On GitHub's Macs the simulated phone's push service retries Apple's test server
 # about 26 times a second and never pauses. That slowed everything else so much
-# that taps reached the app up to a minute late. The app has no push messages, so
-# the service is switched off. If that ever stops working, the tests still run.
+# that taps reached the app up to a minute late. These tests send the phone no
+# notifications (.maestro/notifications does), so the service is switched off. If
+# that ever stops working, the tests still run.
 for order in disable bootout; do
   perl -e 'alarm shift; exec @ARGV' 30 \
     xcrun simctl spawn "$udid" launchctl "$order" system/com.apple.apsd || true

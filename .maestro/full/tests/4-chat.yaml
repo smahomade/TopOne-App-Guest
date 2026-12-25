@@ -42,6 +42,13 @@ name: Chatting with the salon
       DO: expect
       WITH: '{"table": "messages", "of": "tess@example.com", "count": 1, "where": {"content": "Hello again"}}'
 
+# The first message brings the question about notifications. Maestro taps Allow
+# when it sees it, which has to happen before leaving the app.
+- extendedWaitUntil:
+    visible: "(?s).*Would Like to Send You Notifications.*"
+    timeout: 10000
+    optional: true
+
 # The salon answers while the app is in the background and its live updates have
 # been cut off
 - pressKey: Home
