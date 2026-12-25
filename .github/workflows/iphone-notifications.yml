@@ -1,0 +1,226 @@
+name: iPhone notifications
+
+# Sends phone notifications to the app on one simulated iPhone and taps them,
+# with the app open and with it closed. The steps are in .maestro/notifications.
+#
+# The app talks to the full test's pretend server on the same Mac, and the
+# notifications are made on that Mac too, so none of it reaches the salon, Expo
+# or Apple.
+#
+# GitHub's Macs are hard to get, so one of them does everything. It builds the
+# app (about 20 minutes) unless there's already a build with the same packages
+# and settings, and takes the newest steps from the branch. If a step fails, it
+# waits a few minutes for better ones to be pushed before giving the Mac back.
+#
+# A push only starts it when this file changes. Change the steps in a commit of
+# their own.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [iphone-full-test]
+    paths:
+      - .github/workflows/iphone-notifications.yml
+
+concurrency:
+  group: iphone-notifications
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  notifications:
+    name: Notifications on an iPhone 12 Pro
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: http://localhost:54999
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: pretend-key
+      IPHONE: iPhone 12 Pro
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Look for a build with the same packages and settings
+        id: earlier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          settings="package-lock.json app.json app.config.js"
+          for file in $settings; do git rev-parse "HEAD:$file"; done > ours.txt
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=simulator-app&per_page=30" \
+            --jq '.artifacts[] | select(.expired | not) | "\(.id) \(.workflow_run.head_sha)"' > builds.txt
+
+          while read -r id commit; do
+            for file in $settings; do
+              gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$commit" --jq .sha 2>/dev/null || echo none
+            done > theirs.txt
+            if cmp -s ours.txt theirs.txt; then
+              echo "Using the build from $commit"
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > build.zip
+              unzip -q build.zip && rm build.zip
+              echo "found=yes" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done < builds.txt
+
+      # Only for this kind of Mac's own processor, which halves the work
+      - name: Build the app
+        if: steps.earlier.outputs.found != 'yes'
+        run: |
+          set -o pipefail
+          npx expo prebuild --platform ios
+          workspace="$(ls -d ios/*.xcworkspace | head -1)"
+          scheme="$(basename "$workspace" .xcworkspace)"
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+          app="$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)"
+          echo "Packing $app"
+          ditto -c -k --keepParent "$app" simulator-app.zip
+
+      - name: Keep the build for next time
+        if: steps.earlier.outputs.found != 'yes'
+        uses: actions/upload-artifact@v5
+        with:
+          name: simulator-app
+          path: simulator-app.zip
+          retention-days: 30
+
+      - name: Unpack the app
+        run: |
+          ditto -x -k simulator-app.zip built
+          echo "APP_PATH=$(ls -d "$PWD"/built/*.app)" >> "$GITHUB_ENV"
+
+      - name: Swap an earlier build's screens for these
+        if: steps.earlier.outputs.found == 'yes'
+        run: |
+          test -f "$APP_PATH/main.jsbundle" && test -d "$APP_PATH/assets"
+          rm -r "$APP_PATH/main.jsbundle" "$APP_PATH/assets"
+          npx expo export:embed --entry-file node_modules/expo-router/entry.js --platform ios \
+            --dev false --minify false --bytecode \
+            --bundle-output "$APP_PATH/main.jsbundle" --assets-dest "$APP_PATH"
+
+      # iPhones only let an app use a plain http address if it says so
+      - name: Allow the pretend server's address
+        run: |
+          grep -q "localhost:54999" "$APP_PATH/main.jsbundle"
+          python3 - "$APP_PATH/Info.plist" <<'PYTHON'
+          import plistlib, sys
+
+          with open(sys.argv[1], "rb") as file:
+              info = plistlib.load(file)
+
+          info.setdefault("NSAppTransportSecurity", {})["NSAllowsLocalNetworking"] = True
+
+          with open(sys.argv[1], "wb") as file:
+              plistlib.dump(info, file)
+          PYTHON
+
+      # Maestro runs on Java
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Get the newest steps
+        run: |
+          for turn in $(seq 1 80); do
+            git fetch -q --depth 1 origin iphone-full-test
+            git cat-file -e FETCH_HEAD:.maestro/notifications/run.sh 2>/dev/null && break
+            sleep 15
+          done
+          git checkout -q FETCH_HEAD -- .maestro
+          git rev-parse FETCH_HEAD:.maestro/notifications | tee "$RUNNER_TEMP/steps.txt"
+          cat > "$RUNNER_TEMP/wait-for-better.sh" <<'BASH'
+          # Up to 15 minutes, for steps that aren't the ones just used
+          for turn in $(seq 1 60); do
+            git fetch -q --depth 1 origin iphone-full-test
+            newest="$(git rev-parse FETCH_HEAD:.maestro/notifications)"
+            if [ "$newest" != "$(cat "$RUNNER_TEMP/steps.txt")" ]; then
+              git checkout -q FETCH_HEAD -- .maestro
+              echo "$newest" | tee "$RUNNER_TEMP/steps.txt"
+              echo "came=yes" >> "$GITHUB_OUTPUT"
+              break
+            fi
+            sleep 15
+          done
+          BASH
+
+      - name: Send notifications and tap them
+        id: first
+        continue-on-error: true
+        timeout-minutes: 30
+        run: bash .maestro/notifications/run.sh "$APP_PATH" "$IPHONE" "$PWD/maestro-out/1"
+
+      - name: Save the pictures
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: notifications-${{ github.run_attempt }}-1
+          path: maestro-out/1/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Wait for better steps
+        id: better2
+        if: steps.first.outcome == 'failure'
+        run: bash "$RUNNER_TEMP/wait-for-better.sh"
+
+      - name: Second go
+        id: second
+        if: steps.better2.outputs.came == 'yes'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: bash .maestro/notifications/run.sh "$APP_PATH" "$IPHONE" "$PWD/maestro-out/2"
+
+      - name: Save the second go's pictures
+        if: always() && steps.better2.outputs.came == 'yes'
+        uses: actions/upload-artifact@v5
+        with:
+          name: notifications-${{ github.run_attempt }}-2
+          path: maestro-out/2/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Wait for better steps again
+        id: better3
+        if: steps.second.outcome == 'failure'
+        run: bash "$RUNNER_TEMP/wait-for-better.sh"
+
+      - name: Third go
+        id: third
+        if: steps.better3.outputs.came == 'yes'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: bash .maestro/notifications/run.sh "$APP_PATH" "$IPHONE" "$PWD/maestro-out/3"
+
+      - name: Save the third go's pictures
+        if: always() && steps.better3.outputs.came == 'yes'
+        uses: actions/upload-artifact@v5
+        with:
+          name: notifications-${{ github.run_attempt }}-3
+          path: maestro-out/3/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Say how the last go went
+        env:
+          LAST: ${{ steps.third.outcome == 'skipped' && (steps.second.outcome == 'skipped' && steps.first.outcome || steps.second.outcome) || steps.third.outcome }}
+        run: |
+          echo "$LAST"
+          test "$LAST" = success
