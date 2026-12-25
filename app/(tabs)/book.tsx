@@ -26,6 +26,7 @@ import {
 	unclaimBooking,
 	type PendingBooking,
 } from '@/lib/pendingBooking';
+import { askForNotifications, setConversationOnScreen } from '@/lib/phoneNotifications';
 import { supabase } from '@/lib/supabase';
 
 type Row = Record<string, unknown>;
@@ -615,7 +616,13 @@ const Book = () => {
 	// The conversation to show. A new one opens by itself once it has loaded.
 	const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
 	const flatListRef = useRef<FlatList>(null);
-	const searchParams = useLocalSearchParams<{ bookingDates?: string | string[]; bookingKey?: string | string[]; bookingServices?: string | string[] }>();
+	const searchParams = useLocalSearchParams<{
+		bookingDates?: string | string[];
+		bookingKey?: string | string[];
+		bookingServices?: string | string[];
+		conversationId?: string;
+		tap?: string;
+	}>();
 
 	useFocusEffect(
 		useCallback(() => {
@@ -728,6 +735,26 @@ const Book = () => {
 		[bookingSections, selectedConversationId]
 	);
 	const openConversationId = selectedConversation?.id ?? null;
+
+	// A tapped notification opens its conversation, once the messages have loaded.
+	const { conversationId: tappedConversationId, tap } = searchParams;
+	const handledTapRef = useRef<string | undefined>(undefined);
+	const wantedConversationIdRef = useRef<string | null>(null);
+
+	useEffect(() => {
+		if (tap && tap !== handledTapRef.current) {
+			handledTapRef.current = tap;
+			wantedConversationIdRef.current = tappedConversationId ?? null;
+		}
+
+		const wantedId = wantedConversationIdRef.current;
+
+		if (wantedId && bookingSections.some((section) => section.id === wantedId)) {
+			wantedConversationIdRef.current = null;
+			setSelectedConversationId(wantedId);
+		}
+	}, [bookingSections, tap, tappedConversationId]);
+
 	const newestFirst = useMemo(() => [...(selectedConversation?.messages ?? [])].reverse(), [selectedConversation]);
 	const isSelectedConversationClosed = openConversationId ? Boolean(conversationClosedById[openConversationId]) : false;
 	const draftKey = openConversationId ?? 'new';
@@ -850,6 +877,18 @@ const Book = () => {
 		[refetch]
 	);
 
+	// A reply they're already looking at doesn't need a notification as well. And
+	// a tapped one that hasn't opened by the time they go elsewhere shouldn't later.
+	useEffect(() => {
+		setConversationOnScreen(isFocused ? openConversationId : null);
+
+		if (!isFocused) {
+			wantedConversationIdRef.current = null;
+		}
+
+		return () => setConversationOnScreen(null);
+	}, [isFocused, openConversationId]);
+
 	useEffect(() => {
 		if (!selectedConversation || !isFocused || !appActive) {
 			return;
@@ -942,6 +981,9 @@ const Book = () => {
 			if (isNewGeneralEnquiry) {
 				await AsyncStorage.setItem(`${LAST_GENERAL_ENQUIRY_KEY}:${userId}`, Date.now().toString());
 			}
+
+			// Now there's a reply to wait for.
+			void askForNotifications(userId);
 		} catch (sendError) {
 			const message = getErrorText(sendError, 'Unable to send message.');
 
@@ -1158,6 +1200,9 @@ const Book = () => {
 				setSelectedConversationId(request.bookingKey);
 				await forgetRequest(request.bookingKey);
 				await refetch();
+
+				// Now there's a reply to wait for.
+				void askForNotifications(userId);
 			} catch (sendError) {
 				// It's this customer's now, so it's never sent for the next one to sign in.
 				await keepForLater(userId);
