@@ -143,10 +143,12 @@ const STEPS: Record<TutorialStep, StepLook> = {
   time: {
     layer: 'calendar',
     number: 12,
-    radius: 22,
+    pad: 4,
+    radius: 18,
     scroller: 'dateScroll',
+    swipes: true,
     tap: 'time',
-    text: 'Tap a time.',
+    text: "Slide up or down to the time you'd like.",
     title: 'Pick a time',
   },
   finish: {
@@ -309,8 +311,9 @@ const Dim = ({ aim, height, width }: DimProps) => {
   );
 };
 
-const Hand = ({ swipes, tap, width }: { swipes: boolean; tap: Rect; width: number }) => {
+const Hand = ({ swipes, tap }: { swipes: boolean; tap: Rect }) => {
   const moved = useSharedValue(0);
+  const distance = Math.min(140, tap.height);
 
   useEffect(() => {
     moved.set(
@@ -332,7 +335,7 @@ const Hand = ({ swipes, tap, width }: { swipes: boolean; tap: Rect; width: numbe
     if (swipes) {
       return {
         opacity: amount < 0.15 ? amount / 0.15 : amount > 0.85 ? (1 - amount) / 0.15 : 1,
-        transform: [{ translateX: 0 }, { translateY: 60 - 140 * amount }, { scale: 1 }],
+        transform: [{ translateX: 0 }, { translateY: distance * (0.43 - amount) }, { scale: 1 }],
       };
     }
 
@@ -340,11 +343,11 @@ const Hand = ({ swipes, tap, width }: { swipes: boolean; tap: Rect; width: numbe
       opacity: 1,
       transform: [{ translateX: 12 * (1 - amount) }, { translateY: 14 * (1 - amount) }, { scale: 1 - 0.1 * amount }],
     };
-  });
+  }, [distance, swipes]);
 
   // The fingertip is 18 across and 6 down in the drawing. On small buttons it
   // points from below, so the words stay readable.
-  const left = swipes ? width * 0.43 : tap.x + tap.width * (tap.width > 160 ? 0.7 : 0.55) - 18;
+  const left = swipes ? tap.x + tap.width * 0.43 : tap.x + tap.width * (tap.width > 160 ? 0.7 : 0.55) - 18;
   const down = swipes ? 0.62 : tap.height > 100 ? 0.3 : tap.height < 40 ? 1 : 0.6;
 
   return (
@@ -503,8 +506,8 @@ const Pointer = ({ aim, text, title, wrongTaps }: { aim: Aim; text: string; titl
 
   return (
     <>
-      {swipes ? null : <Ring radius={bubbleOver ? 21 : radius} rect={ringRect} />}
-      {button ? null : <Hand swipes={swipes} tap={tap} width={width} />}
+      {swipes && bubbleOver ? null : <Ring radius={bubbleOver ? 21 : radius} rect={ringRect} />}
+      {button ? null : <Hand swipes={swipes} tap={tap} />}
       <Bubble
         button={button}
         hasSkip={!button}

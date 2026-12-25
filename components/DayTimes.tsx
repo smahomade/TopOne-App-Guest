@@ -1,93 +1,85 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 
-import { completeTutorialStep, tutorialRef } from '@/lib/tutorial';
-
-const COLUMNS = 4;
+import { formatTime } from '@/lib/openingHours';
+import { completeTutorialStep } from '@/lib/tutorial';
+import TimeWheel from './TimeWheel';
 
 type DayTimesProps = {
   dateLabel: string;
   isOpen: boolean;
   onOpen: () => void;
-  // Null is any time that day
-  onSelect: (time: string | null) => void;
-  selected: string | null;
-  times: string[];
-  // The one the tutorial asks for
-  tutorialTime?: string;
+  // Minutes since midnight. Null is any time that day, which is how it starts.
+  onSelect: (time: number | null) => void;
+  times: number[];
 };
 
 /**
- * One day in the date picker, with the times to choose from. Only one day is
+ * One day in the date picker, with a wheel to choose the time. Only one day is
  * open at once, so three days still fit on a small phone.
  */
-const DayTimes = ({ dateLabel, isOpen, onOpen, onSelect, selected, times, tutorialTime }: DayTimesProps) => {
+const DayTimes = ({ dateLabel, isOpen, onOpen, onSelect, times }: DayTimesProps) => {
+  const [selected, setSelected] = useState<number | null>(null);
+  // Kept as they were when the day was picked. Today's run out one by one, and
+  // a wheel that lost its first row would jump.
+  const [allTimes] = useState(times);
+
+  const select = (time: number | null) => {
+    setSelected(time);
+    onSelect(time);
+  };
+
+  // Once they've let the wheel rest, so there's time for the hour and the minutes
+  useEffect(() => {
+    if (selected === null) {
+      return;
+    }
+
+    const timer = setTimeout(() => completeTutorialStep('time'), 1200);
+
+    return () => clearTimeout(timer);
+  }, [selected]);
+
   if (!isOpen) {
     return (
       <TouchableOpacity
         accessibilityHint="Shows the times for this day"
         accessibilityRole="button"
         activeOpacity={0.82}
-        className="mt-2 flex-row items-center rounded-xl border border-line px-3"
+        className="mt-2 flex-row flex-wrap items-center rounded-xl border border-line px-3 py-2"
         onPress={onOpen}
-        style={{ columnGap: 8, minHeight: 44 }}
+        style={{ alignContent: 'center', columnGap: 8, minHeight: 44 }}
       >
-        <Text className="flex-1 font-psemibold text-sm text-ink">{dateLabel}</Text>
-        <Text className="font-pregular text-sm text-ink">{selected ?? 'Any time'}</Text>
-        <Text className="font-psemibold text-xs text-muted underline">Change</Text>
+        <Text className="grow font-psemibold text-sm text-ink">{dateLabel}</Text>
+        {/* Goes underneath when large text leaves no room beside the date */}
+        <View className="flex-row items-center" style={{ columnGap: 8 }}>
+          <Text className="font-pregular text-sm text-ink">{selected === null ? 'Any time' : formatTime(selected)}</Text>
+          <Text className="font-psemibold text-xs text-muted underline">Change</Text>
+        </View>
       </TouchableOpacity>
     );
   }
 
-  const renderTime = (time: string | null) => {
-    const isSelected = selected === time;
-
-    return (
-      <TouchableOpacity
-        key={time ?? 'any'}
-        ref={time !== null && time === tutorialTime ? tutorialRef('time') : undefined}
-        accessibilityRole="button"
-        accessibilityState={{ selected: isSelected }}
-        activeOpacity={0.82}
-        className={`items-center justify-center rounded-full border ${isSelected ? 'border-ink bg-ink' : 'border-line'}`}
-        onPress={() => {
-          onSelect(time);
-          completeTutorialStep('time');
-        }}
-        style={time === null ? { minHeight: 36, paddingHorizontal: 14 } : { flex: 1, minHeight: 38 }}
-      >
-        <Text
-          className={`font-psemibold text-xs ${isSelected ? 'text-cream' : 'text-ink'}`}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.7}
-        >
-          {time ?? 'Any time'}
-        </Text>
-      </TouchableOpacity>
-    );
-  };
-
-  const rows = Array.from({ length: Math.ceil(times.length / COLUMNS) }, (_, row) =>
-    times.slice(row * COLUMNS, (row + 1) * COLUMNS)
-  );
-
   return (
     <View className="mt-2">
-      <View className="flex-row items-center" style={{ columnGap: 8 }}>
+      {/* As tall without the button, so the wheel doesn't move when it appears */}
+      <View className="mb-1 flex-row items-center" style={{ columnGap: 8, minHeight: 36 }}>
         <Text className="flex-1 font-psemibold text-sm text-ink">{dateLabel}</Text>
-        {renderTime(null)}
+        {selected !== null ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            activeOpacity={0.82}
+            className="items-center justify-center rounded-full border border-line"
+            hitSlop={{ top: 4, bottom: 4, left: 10, right: 10 }}
+            onPress={() => select(null)}
+            style={{ minHeight: 36, paddingHorizontal: 14 }}
+          >
+            <Text className="font-psemibold text-xs text-ink">Any time</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
-      {rows.map((row) => (
-        <View key={row[0]} className="mt-2 flex-row" style={{ columnGap: 6 }}>
-          {row.map(renderTime)}
-          {/* Keeps the last row's buttons as wide as the others */}
-          {Array.from({ length: COLUMNS - row.length }, (_, index) => (
-            <View key={index} style={{ flex: 1 }} />
-          ))}
-        </View>
-      ))}
+      {allTimes.length > 0 ? <TimeWheel onSelect={select} selected={selected} times={allTimes} /> : null}
     </View>
   );
 };
