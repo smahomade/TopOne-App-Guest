@@ -107,6 +107,42 @@ name: Phone notifications
 - assertNotVisible: "Do you do bridal hair\\?"
 - takeScreenshot: 3-02-booking
 
+# With the live link down, only the notifications can bring the next two. The
+# first is for the chat that's on the screen.
+- runScript:
+    file: ../full/steps/ask.js
+    env:
+      DO: mode
+      WITH: '{"noLive": true}'
+- runScript:
+    file: phone-ask.js
+    env:
+      DO: arrive
+      WITH: '{"name": "6-chat-on-screen", "to": "cara@example.com", "chat": "[BOOKING_REQUEST]", "text": "Bring a photo if you like"}'
+- extendedWaitUntil:
+    visible: "Bring a photo if you like"
+    timeout: 10000
+# The second is for the same chat, tapped from another page
+- tapOn: "Profile(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Your Account|On\\. We'll tell you when the salon replies\\."
+    timeout: 20000
+- runScript:
+    file: phone-ask.js
+    env:
+      DO: notify
+      WITH: '{"name": "7-same-chat", "to": "cara@example.com", "chat": "[BOOKING_REQUEST]", "text": "Parking is free then"}'
+- extendedWaitUntil:
+    visible: "Parking is free then"
+    timeout: 20000
+- assertVisible: "Bring a photo if you like"
+- takeScreenshot: 7-02-booking
+- runScript:
+    file: ../full/steps/ask.js
+    env:
+      DO: mode
+      WITH: "{}"
+
 # The app is closed, and the reply is in the older conversation
 - stopApp
 - runScript:

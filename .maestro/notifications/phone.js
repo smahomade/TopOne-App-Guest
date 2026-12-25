@@ -79,12 +79,12 @@ const save = (name) => simctl('io', UDID, 'screenshot', path.join(OUT, `${name}.
 const [TOP, BOTTOM, WIDE] = [44, 170, 390];
 
 /** How much of that strip is different, and where its middle is. */
-function compare(before, now) {
+function compare(before, now, bottom = BOTTOM) {
   const scale = now.width / WIDE;
   let [changed, all] = [0, 0];
   let [first, last] = [null, null];
 
-  for (let y = TOP; y < BOTTOM; y += 1) {
+  for (let y = TOP; y < bottom; y += 1) {
     let inRow = 0;
     let row = 0;
 
@@ -235,6 +235,29 @@ async function write({ chat, from, text, to }) {
   return { message, staff: staff.access_token, unread: unread.length };
 }
 
+/** Whether the app has had that message on screen. */
+async function isRead(message, staff) {
+  const [{ is_read: hasBeenShown }] = await ask('GET', `/rest/v1/messages?id=eq.${message.id}`, { token: staff });
+  return hasBeenShown;
+}
+
+/**
+ * The notification about a message, shaped as Expo sends them to Apple. The
+ * words are from phone_notifications_for, in scripts/phone_notifications.sql of
+ * the customer app.
+ */
+function makeNotification(name, { message, text, to, unread }) {
+  const [title, body] = to
+    ? ['The salon has replied', 'Tap to read the message.']
+    : [text.startsWith('[BOOKING_REQUEST]') ? 'New booking request' : 'New message from a customer', 'Tap to read it and reply.'];
+  const payload = { aps: { alert: { title, body }, badge: unread, sound: 'default' }, body: { conversationId: message.conversation_id } };
+  const file = path.join(OUT, `${name}.json`);
+  fs.writeFileSync(file, `${JSON.stringify(payload, null, 2)}\n`);
+  log('NOTIFICATION', name, JSON.stringify(payload));
+
+  return file;
+}
+
 // ------------------------------------------------------------- what it does
 
 /** A film of the screen, if the Mac manages it. */
@@ -282,6 +305,67 @@ const COMMANDS = {
     return {};
   },
 
+  /** {"of":"mia@example.com"}: waits until the app gets live updates (again). */
+  live: async ({ of }) => {
+    for (let turn = 1; turn <= 6; turn += 1) {
+      const { isFine } = await ask('POST', '/t/expect', { body: { listening: 'messages', of } });
+      if (isFine) return {};
+    }
+    throw new Error(`${of}'s app didn't get its live updates back within a minute`);
+  },
+
+  /**
+   * For a chat that's on the screen, with the live link down: the message only
+   * shows once its notification arrives, and no banner drops down for it.
+   *   {"name":"6-chat-on-screen","to":"cara@example.com","chat":"BOOKING_REQUEST","text":"Bring a photo"}
+   */
+  arrive: async ({ chat, from, name, text, to }) => {
+    const { message, staff, unread } = await write({ chat, from, text, to });
+    const file = makeNotification(name, { message, text, to, unread });
+
+    await pause(6000);
+    await save(`${name}-1-before`);
+    if (await isRead(message, staff)) throw new Error(`${name}: the message showed without its notification, so this proves nothing`);
+
+    const stopFilm = await startFilm(name);
+
+    try {
+      const before = await lookWhenStill();
+      const sentAt = Date.now();
+      const sent = await simctl('push', UDID, BUNDLE, file);
+      log('simctl push:', sent.text || 'fine');
+
+      // A banner stays for about 5 seconds. Lower down, the chat itself moves.
+      let [most, shown] = [0, null];
+      while (Date.now() < sentAt + 45000 && (shown === null || Date.now() < sentAt + 10000)) {
+        const now = await look();
+        const { share } = compare(before, now, 106);
+        if (share > most) {
+          most = share;
+          fs.copyFileSync(now.file, path.join(OUT, `${name}-top.bmp`));
+        }
+        if (shown === null && (await isRead(message, staff))) shown = seconds(sentAt);
+        log(`   ${(share * 100).toFixed(1)}% of the top is different, message ${shown === null ? 'not on screen yet' : 'on screen'}`);
+      }
+
+      await save(`${name}-2-after`);
+      if (most > 0) {
+        await run('sips', ['-s', 'format', 'png', path.join(OUT, `${name}-top.bmp`), '--out', path.join(OUT, `${name}-top.png`)]);
+        fs.rmSync(path.join(OUT, `${name}-top.bmp`), { force: true });
+      }
+      note(
+        `${name}: 6s after it was sent the message wasn't on screen. ` +
+          (shown === null ? `It still wasn't 45s after its notification.` : `Its notification brought it within ${shown}s.`) +
+          ` At most ${(most * 100).toFixed(1)}% of the top changed (a banner changes about 60%).`
+      );
+      if (shown === null) throw new Error(`${name}: the notification arrived but its message never showed in the open chat`);
+      if (most > 0.3) throw new Error(`${name}: a banner dropped down for the chat that's already on screen`);
+      return {};
+    } finally {
+      await stopFilm();
+    }
+  },
+
   /**
    * Sends a notification, waits for its banner, taps it, and waits for the chat.
    *   {"name":"3-app-open","to":"cara@example.com","chat":"BOOKING_REQUEST","text":"11am is free"}
@@ -289,15 +373,7 @@ const COMMANDS = {
    */
   notify: async ({ chat, from, name, text, to }) => {
     const { message, staff, unread } = await write({ chat, from, text, to });
-    // The words of phone_notifications_for, in scripts/phone_notifications.sql of the customer app
-    const [title, body] = to
-      ? ['The salon has replied', 'Tap to read the message.']
-      : [text.startsWith('[BOOKING_REQUEST]') ? 'New booking request' : 'New message from a customer', 'Tap to read it and reply.'];
-    const file = path.join(OUT, `${name}.json`);
-    // Shaped as Expo sends them to Apple
-    const payload = { aps: { alert: { title, body }, badge: unread, sound: 'default' }, body: { conversationId: message.conversation_id } };
-    fs.writeFileSync(file, `${JSON.stringify(payload, null, 2)}\n`);
-    log('NOTIFY', name, JSON.stringify(payload));
+    const file = makeNotification(name, { message, text, to, unread });
 
     await findDriver();
     const stopFilm = await startFilm(name);
@@ -326,18 +402,18 @@ const COMMANDS = {
         log(`Tapped at ${WIDE / 2},${banner.middle}:`, answer);
 
         // How it opens, picture by picture
-        let isRead = false;
-        for (let turn = 1; !isRead && Date.now() < tappedAt + 45000; turn += 1) {
+        let isOpen = false;
+        for (let turn = 1; !isOpen && Date.now() < tappedAt + 45000; turn += 1) {
           if (turn <= 12) await save(`${name}-then-${go}-${String(turn).padStart(2, '0')}`);
           else await pause(500);
-          [{ is_read: isRead }] = await ask('GET', `/rest/v1/messages?id=eq.${message.id}`, { token: staff });
+          isOpen = await isRead(message, staff);
         }
 
         const opened = seconds(tappedAt);
         await run('sips', ['-s', 'format', 'png', kept, '--out', kept.replace('.bmp', '.png')]);
         fs.rmSync(kept, { force: true });
 
-        if (isRead) {
+        if (isOpen) {
           note(
             `${name}: the banner showed within ${shown}s, at rows ${banner.first} to ${banner.last}. Tapped at ${WIDE / 2},${banner.middle}. ` +
               `The app had that chat on screen ${opened}s later. Go ${go}, push service ${isPushServiceOn ? 'on' : 'off'}.`
