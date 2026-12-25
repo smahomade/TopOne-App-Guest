@@ -70,7 +70,7 @@ landline as this app's support phone).
 | --- | --- | --- |
 | App icon | 512 × 512 PNG | `graphics/play-icon-512.png`, scaled down from `assets/icon.png` |
 | Feature graphic | 1024 × 500 PNG or JPG | `graphics/play-feature-1024x500.png`, the logo on the cream background |
-| Phone screenshots | 2 to 8, exactly 9:16, e.g. 1080 × 1920 (1080 × 2400 is refused) | `graphics/play-screenshots/`, six made from the real app. Home is left out because its offers have end dates |
+| Phone screenshots | 2 to 8, exactly 9:16, e.g. 1080 × 1920 (1080 × 2400 is refused) | `graphics/play-screenshots/`, six made from the real app. Home is left out because its offers have end dates. Android version 10 still has the half-hour buttons in the fourth: use `graphics/next-android-version/4-dates.png` once a version with the time wheel is out |
 
 Suggested screenshots, in order:
 
