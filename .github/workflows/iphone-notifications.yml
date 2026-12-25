@@ -22,8 +22,9 @@ on:
     paths:
       - .github/workflows/iphone-notifications.yml
 
+# Each push gets a run of its own, next to one that's still going
 concurrency:
-  group: iphone-notifications
+  group: iphone-notifications-${{ github.sha }}
   cancel-in-progress: false
 
 permissions:
@@ -139,9 +140,10 @@ jobs:
 
       - name: Get the newest steps
         run: |
+          # The ones with an arriving notification may be pushed a little later than this
           for turn in $(seq 1 80); do
             git fetch -q --depth 1 origin iphone-full-test
-            git cat-file -e FETCH_HEAD:.maestro/notifications/run.sh 2>/dev/null && break
+            git show FETCH_HEAD:.maestro/notifications/notifications.yaml 2>/dev/null | grep -q "DO: arrive" && break
             sleep 15
           done
           git checkout -q FETCH_HEAD -- .maestro
