@@ -5,14 +5,17 @@ import { router, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { OFFERS_AT_FIRST, useHomeOffers } from '@/hooks/useHomeOffers';
+import { useHomePage } from '@/hooks/useHomePage';
 import { useRealtimeQuery } from '@/hooks/useRealtimeQuery';
 import {
-  fetchLatestLooks,
+  fetchGalleryImages,
   fetchLocations,
   GALLERY_CONTENT_TABLES,
   LOCATION_CONTENT_TABLES,
   type GalleryImage,
+  type LiveContentResult,
 } from '@/lib/adminContent';
+import { getLooks } from '@/lib/homePage';
 import { isOfferOver, readOffer, type Offer } from '@/lib/offers';
 import { completeTutorialStep, setTutorialText, tutorialBlocksBack, tutorialRef, useTutorialStep } from '@/lib/tutorial';
 import { icons, images } from '../../constants';
@@ -45,7 +48,7 @@ type BannerResult = {
 };
 
 const NO_BANNERS: Banner[] = [];
-const NO_PHOTOS: GalleryImage[] = [];
+const NO_PHOTOS: LiveContentResult<GalleryImage[]> = { data: [], sourceTable: null };
 const SAVED_LOCATION_KEY = 'topone.currentLocationId';
 
 type BannerCardProps = {
@@ -257,11 +260,17 @@ const Home = () => {
     reloadKey: activeLocationId ?? 'no-location',
     tables: ['banners'],
   });
-  const { data: latestLooks, refetch: refetchLatestLooks } = useRealtimeQuery({
-    fetcher: fetchLatestLooks,
+  const { data: homePage, loading: isHomePageLoading, refetch: refetchHomePage } = useHomePage();
+  const { data: gallery, refetch: refetchGallery } = useRealtimeQuery({
+    fetcher: fetchGalleryImages,
     initialData: NO_PHOTOS,
     tables: GALLERY_CONTENT_TABLES,
   });
+  // Not before it's known which ones staff chose, or they'd change places
+  const latestLooks = useMemo(
+    () => (isHomePageLoading ? NO_PHOTOS.data : getLooks(gallery.data, homePage.lookIds)),
+    [gallery.data, homePage.lookIds, isHomePageLoading]
+  );
   const haveLocationsLoaded = locationResult.sourceTable !== null;
   // Once loaded, offers stay on screen while newer ones load, or when they can't.
   const hasBanners = haveLocationsLoaded && bannerResult.locationId === activeLocationId;
@@ -390,15 +399,20 @@ const Home = () => {
     router.push('/(extras)/location');
   };
 
+  const refetchWordsAndPhotos = () => {
+    void refetchHomePage();
+    void refetchGallery();
+  };
+
   const handlePullDown = () => {
     void refetchLocations();
     void refetchBanners();
-    void refetchLatestLooks();
+    refetchWordsAndPhotos();
   };
 
   const handleTryAgain = () => {
     void (haveLocationsLoaded ? retryBanners() : retryLocations());
-    void refetchLatestLooks();
+    refetchWordsAndPhotos();
   };
 
   const getBannerSource = (item: Banner, index: number): ImageSourcePropType => {
@@ -471,12 +485,11 @@ const Home = () => {
               <Text className="font-pregular text-sm text-ink">{currentLocation?.name ?? 'Choose a salon'}</Text>
             </TouchableOpacity>
 
-            <Text className="mb-3 font-display text-[22px] text-ink">What's on</Text>
+            <Text className="mb-3 font-display text-[22px] text-ink">{homePage.offersTitle}</Text>
 
-            <Text className="mb-2 font-pregular text-sm text-muted">
-              Browse the latest updates from the salon.
-            </Text>
-
+            {homePage.offersText ? (
+              <Text className="mb-2 font-pregular text-sm text-muted">{homePage.offersText}</Text>
+            ) : null}
           </View>
         }
         ListEmptyComponent={
@@ -506,7 +519,7 @@ const Home = () => {
               <ShowMoreOffers hiddenCount={hiddenCount} isOpen={isOpen} newCount={newHiddenCount} onPress={toggleList} />
             ) : null}
             {currentLocation ? <SalonContact location={currentLocation} /> : null}
-            <LatestLooks photos={latestLooks} />
+            <LatestLooks photos={latestLooks} title={homePage.looksTitle} />
           </>
         }
       />
