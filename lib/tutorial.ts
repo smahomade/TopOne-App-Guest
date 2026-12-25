@@ -128,9 +128,13 @@ export function tutorialBlocksBack(): boolean {
   return true;
 }
 
-/** Ends it and goes back to Home, with the closing card if they got to the end. */
-export function endTutorial(isFinished: boolean) {
+/**
+ * Ends it and goes back to Home, with the closing card if they got to the end.
+ * With `openNext` it goes there instead, also when the tutorial wasn't running.
+ */
+export function endTutorial(isFinished: boolean, openNext?: () => void) {
   if (!getIsRunning()) {
+    openNext?.();
     return;
   }
 
@@ -141,7 +145,9 @@ export function endTutorial(isFinished: boolean) {
   // The pages close their pop-ups first: iOS can drop a page change made while
   // one is still closing.
   setTimeout(() => {
-    if (!isOnSalonPage) {
+    if (openNext) {
+      openNext();
+    } else if (!isOnSalonPage) {
       router.navigate('/home');
     } else if (router.canGoBack()) {
       router.back();
