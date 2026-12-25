@@ -1,4 +1,4 @@
-import { View, Text, Image, type ColorValue, type ImageSourcePropType } from 'react-native'
+import { View, Text, Image, Platform, type ColorValue, type ImageSourcePropType } from 'react-native'
 import { Tabs } from 'expo-router'
 import { icons } from '../../constants';
 import { StatusBar } from 'expo-status-bar';
@@ -155,7 +155,8 @@ const TabsLayout = () => {
             options={{
                 title: 'Messages',
                 headerShown: false,
-                tabBarAccessibilityLabel: unread > 0 ? `Messages, tab, ${unread} unread` : undefined,
+                // Without a label to replace it, Android would go on reading out the last number.
+                tabBarAccessibilityLabel: unread > 0 ? `Messages, tab, ${unread} unread` : Platform.select({ android: 'Messages' }),
                 tabBarIcon: ({ color,focused }) => (
                     <TabIcon 
                         icon={icons.bookmark}
