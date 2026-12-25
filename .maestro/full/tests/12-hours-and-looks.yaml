@@ -1,5 +1,5 @@
-# Under the offers on Home: whether the salon is open, how to reach it, and its
-# newest photos.
+# Under the offers on Home: whether the salon is open, how to book or reach it,
+# and its newest photos.
 appId: uk.co.topone.app
 name: Opening hours and latest looks on Home
 ---
@@ -13,19 +13,30 @@ name: Opening hours and latest looks on Home
 - assertVisible: "Open today until 6pm|Opens today at 9:30am|Closed (now|today)(, opens (tomorrow|Monday) at 9:30am)?|It's a holiday today, so our hours may differ"
 - takeScreenshot: 12-01-hours-and-looks
 
+# Services, with the same salon picked
+- tapOn: "Book an appointment"
+- extendedWaitUntil:
+    visible: "Showing services for .+"
+    timeout: 15000
+- takeScreenshot: 12-02-book
+- tapOn: "Home(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Directions to the salon"
+    timeout: 15000
+
 # A simulated iPhone has no phone app, and React Native keeps quiet about that
 # there (RCTLinkingManager.mm), so all this can check is that Home stays put.
 # A real one opens its phone app, and an iPad that can't call shows the number.
 - tapOn: "Call the salon on 020 7946 0123"
 - assertVisible: "Directions to the salon"
-- takeScreenshot: 12-02-after-call
+- takeScreenshot: 12-03-after-call
 
 # Of the three numbered "balayage" photos only the first is here
 - tapOn: "Photo 2 of 3"
 - extendedWaitUntil:
     visible: "2 / 3"
     timeout: 15000
-- takeScreenshot: 12-03-photo
+- takeScreenshot: 12-04-photo
 - swipe:
     direction: RIGHT
 - extendedWaitUntil:
@@ -39,7 +50,7 @@ name: Opening hours and latest looks on Home
 - extendedWaitUntil:
     visible: ".*Balayage.*"
     timeout: 15000
-- takeScreenshot: 12-04-see-all
+- takeScreenshot: 12-05-see-all
 - tapOn: "Home(, tab.*)?"
 - extendedWaitUntil:
     visible: "Directions to the salon"
@@ -50,7 +61,7 @@ name: Opening hours and latest looks on Home
 - extendedWaitUntil:
     notVisible: "Directions to the salon"
     timeout: 30000
-- takeScreenshot: 12-05-map
+- takeScreenshot: 12-06-map
 # Apple Maps asks where the phone is, and its question would stay on top
 - tapOn:
     text: "Don.t Allow"
