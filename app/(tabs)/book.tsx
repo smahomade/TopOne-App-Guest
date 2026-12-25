@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import BookingRequestCard from '@/components/BookingRequestCard';
 import CustomButton from '@/components/CustomButton';
 import LoadProblem from '@/components/LoadProblem';
+import NewMessageWait from '@/components/NewMessageWait';
 import TextLink from '@/components/TextLink';
 import { useRealtimeQuery } from '@/hooks/useRealtimeQuery';
 import { useSession } from '@/hooks/useSession';
@@ -297,6 +298,21 @@ async function isBookingSent(bookingKey: string): Promise<boolean> {
 	}
 
 	return data !== null;
+}
+
+/**
+ * When this customer can start another general enquiry, or null if they can now.
+ * A time in the future means the phone's clock was changed, so it doesn't count.
+ */
+async function fetchEnquiryWaitEnd(userId: string): Promise<number | null> {
+	try {
+		const lastSentAt = Number(await AsyncStorage.getItem(`${LAST_GENERAL_ENQUIRY_KEY}:${userId}`));
+		const waitEndsAt = lastSentAt + GENERAL_ENQUIRY_COOLDOWN_MS;
+
+		return lastSentAt <= Date.now() && waitEndsAt > Date.now() ? waitEndsAt : null;
+	} catch {
+		return null;
+	}
 }
 
 /** Whether the salon has closed this conversation, or null if we couldn't check. */
@@ -607,6 +623,8 @@ const Book = () => {
 	// phone itself after a lost connection, it keeps its ids and can't arrive twice.
 	const outgoingMessageRef = useRef<{ conversationId: string; draftKey: string; messageId: string; text: string } | null>(null);
 	const [sending, setSending] = useState(false);
+	// When they can start another general enquiry, or null if they can now.
+	const [enquiryWaitEndsAt, setEnquiryWaitEndsAt] = useState<number | null>(null);
 	// A booking request that couldn't be sent, how often they've pressed "Send
 	// it now", and which one they've already been told about.
 	const [unsentBookingKey, setUnsentBookingKey] = useState<string | null>(null);
@@ -706,6 +724,27 @@ const Book = () => {
 		setUnsentBookingKey(null);
 	}, [userId]);
 
+	// The wait carries on after the app has been closed and opened again.
+	useEffect(() => {
+		setEnquiryWaitEndsAt(null);
+
+		if (!userId) {
+			return;
+		}
+
+		let active = true;
+
+		void fetchEnquiryWaitEnd(userId).then((waitEndsAt) => {
+			if (active && waitEndsAt) {
+				setEnquiryWaitEndsAt(waitEndsAt);
+			}
+		});
+
+		return () => {
+			active = false;
+		};
+	}, [userId]);
+
 	const fetchMessages = useCallback(
 		() => (userId ? fetchMessagesForUser(userId, activeLocationId) : Promise.resolve(NO_MESSAGES)),
 		[activeLocationId, userId]
@@ -764,6 +803,12 @@ const Book = () => {
 	const draftKey = openConversationId ?? 'new';
 	const draftMessage = drafts[draftKey] ?? '';
 	const setDraftMessage = (text: string) => setDrafts((current) => ({ ...current, [draftKey]: text }));
+
+	// Under the list, the box starts a new general enquiry. Inside a conversation
+	// there's nothing to wait for.
+	const isWaitingToEnquire = !openConversationId && enquiryWaitEndsAt !== null;
+	const isMessageBoxOff = isSelectedConversationClosed || isWaitingToEnquire;
+	const isSendOff = isMessageBoxOff || sending || draftMessage.trim().length === 0;
 
 	// The booking request handed over by the Services tab, or one saved earlier.
 	const bookingKey = getParam(searchParams.bookingKey);
@@ -922,17 +967,12 @@ const Book = () => {
 		const isNewGeneralEnquiry = !openConversationId;
 
 		if (isNewGeneralEnquiry) {
-			const cooldownKey = `${LAST_GENERAL_ENQUIRY_KEY}:${userId}`;
-			const lastSentRaw = await AsyncStorage.getItem(cooldownKey);
-			const lastSentAt = lastSentRaw ? Number(lastSentRaw) : 0;
-			const elapsed = Date.now() - lastSentAt;
+			// The box is switched off during the wait, unless they were quicker than
+			// the phone was to look it up.
+			const waitEndsAt = await fetchEnquiryWaitEnd(userId);
 
-			if (lastSentAt > 0 && elapsed < GENERAL_ENQUIRY_COOLDOWN_MS) {
-				const remainingMinutes = Math.ceil((GENERAL_ENQUIRY_COOLDOWN_MS - elapsed) / 60000);
-				Alert.alert(
-					'Please wait before starting a new enquiry',
-					`To keep things spam-free you can start a new general enquiry once every ${GENERAL_ENQUIRY_COOLDOWN_MS / 60000} minutes. Please try again in ${remainingMinutes} minute${remainingMinutes === 1 ? '' : 's'}, or reply in an existing conversation.`
-				);
+			if (waitEndsAt) {
+				setEnquiryWaitEndsAt(waitEndsAt);
 				return;
 			}
 		}
@@ -974,17 +1014,29 @@ const Book = () => {
 			setDrafts((current) => (current[draftKey] === draftMessage ? { ...current, [draftKey]: '' } : current));
 		};
 
-		try {
-			setSending(true);
-			await sendMessageToAdmins(userId, trimmedMessage, targetConversationId, targetLocationId, messageId);
+		const showSentMessage = async () => {
+			const sentAt = Date.now();
+
+			if (isNewGeneralEnquiry) {
+				// It has been sent, so not being able to save this isn't worth an error.
+				await AsyncStorage.setItem(`${LAST_GENERAL_ENQUIRY_KEY}:${userId}`, sentAt.toString()).catch(() => {});
+			}
+
 			clearDraft();
 			setSelectedConversationId(targetConversationId);
 			await refetch();
 			showNewestMessage();
 
+			// Not before its conversation is open, or the wait would flash up first.
 			if (isNewGeneralEnquiry) {
-				await AsyncStorage.setItem(`${LAST_GENERAL_ENQUIRY_KEY}:${userId}`, Date.now().toString());
+				setEnquiryWaitEndsAt(sentAt + GENERAL_ENQUIRY_COOLDOWN_MS);
 			}
+		};
+
+		try {
+			setSending(true);
+			await sendMessageToAdmins(userId, trimmedMessage, targetConversationId, targetLocationId, messageId);
+			await showSentMessage();
 
 			// Now there's a reply to wait for.
 			void askForNotifications(userId);
@@ -1010,10 +1062,7 @@ const Book = () => {
 										}
 
 										await sendMessageToAdmins(userId, trimmedMessage, targetConversationId, recoveredLocationId, messageId);
-										clearDraft();
-										setSelectedConversationId(targetConversationId);
-										await refetch();
-										showNewestMessage();
+										await showSentMessage();
 									} catch (retryError) {
 										Alert.alert('Message not sent', getErrorText(retryError, 'Unable to resend message.'));
 									} finally {
@@ -1318,7 +1367,8 @@ const Book = () => {
 						<View>
 							<Text className="font-pregular text-sm text-muted">Booking Support</Text>
 							<Text className="mt-1 font-display text-[28px] text-ink">Messages</Text>
-							<Text className="mt-2 font-pregular text-sm text-muted">{helperText}</Text>
+							{/* No use during the wait, and their chats need the room then. */}
+							{isWaitingToEnquire ? null : <Text className="mt-2 font-pregular text-sm text-muted">{helperText}</Text>}
 						</View>
 					)}
 					{error && hasLoaded ? <Text className="mt-2 font-pregular text-sm text-[#B3261E]">{error}</Text> : null}
@@ -1479,9 +1529,18 @@ const Book = () => {
 				)}
 
 		                <View className="border-t border-line px-4 pb-4 pt-3">
-                                        <View className="flex-row items-center rounded-full border border-line bg-card px-4" style={{ minHeight: 48 }}>
-                                                {isSelectedConversationClosed ? (
-                                                        <Text className="flex-1 font-pregular text-sm text-muted">Conversation closed</Text>
+                                        {isWaitingToEnquire ? (
+                                                <NewMessageWait
+                                                        canAddToLast={bookingSections.some((section) => section.type === 'general' && !conversationClosedById[section.id])}
+                                                        endsAt={enquiryWaitEndsAt}
+                                                        onEnd={() => setEnquiryWaitEndsAt(null)}
+                                                />
+                                        ) : null}
+                                        <View className={`flex-row items-center rounded-full border px-4 ${isWaitingToEnquire ? 'border-[#D5D3CF] bg-[#E3E2DF]' : 'border-line bg-card'}`} style={{ minHeight: 48 }}>
+                                                {isMessageBoxOff ? (
+                                                        <Text className="flex-1 font-pregular text-sm text-muted" numberOfLines={3}>
+                                                                {isSelectedConversationClosed ? 'Conversation closed' : draftMessage || 'Type a message...'}
+                                                        </Text>
                                                 ) : (
                                                         <TextInput
                                                                 value={draftMessage}
@@ -1497,10 +1556,10 @@ const Book = () => {
                                                         accessibilityRole="button"
                                                         accessibilityLabel="Send message"
                                                         onPress={handleSendMessage}
-                                                        disabled={isSelectedConversationClosed || sending || draftMessage.trim().length === 0}
-                                                        style={{ marginLeft: 8, width: 36, height: 36, borderRadius: 999, backgroundColor: isSelectedConversationClosed || sending || draftMessage.trim().length === 0 ? '#E4DDD3' : '#1A1817', alignItems: 'center', justifyContent: 'center' }}
+                                                        disabled={isSendOff}
+                                                        style={{ marginLeft: 8, width: 36, height: 36, borderRadius: 999, backgroundColor: isWaitingToEnquire ? '#D5D3CF' : isSendOff ? '#E4DDD3' : '#1A1817', alignItems: 'center', justifyContent: 'center' }}
                                                 >
-                                                        <Text style={{ color: isSelectedConversationClosed || sending || draftMessage.trim().length === 0 ? '#8A8178' : '#F4F1EC', fontSize: 18, lineHeight: 22, fontWeight: 'bold' }}>{'>'}</Text>
+                                                        <Text style={{ color: isSendOff ? '#8A8178' : '#F4F1EC', fontSize: 18, lineHeight: 22, fontWeight: 'bold' }}>{'>'}</Text>
                                                 </Pressable>
                                         </View>
                                 </View>
