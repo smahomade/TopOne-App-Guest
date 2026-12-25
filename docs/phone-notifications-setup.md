@@ -66,8 +66,15 @@ Use the Google account that owns the Play Console, so the salon keeps it.
      upload `google-services.json` from step 3.
 6. Delete the private key file from step 4 from your computer.
 
-`app.config.js` in both apps reads `GOOGLE_SERVICES_JSON` during the build. For
-a build on your own computer, put `google-services.json` in the app's folder
+`app.config.js` in both apps reads `GOOGLE_SERVICES_JSON` during the build. An
+Android build without it still succeeds, but its phones never get a
+notification, so check that it's listed first:
+
+```
+npx eas-cli env:list --environment production
+```
+
+For a build on your own computer, put `google-services.json` in the app's folder
 instead. Git ignores it there.
 
 ## 3. Supabase: the function and the database
