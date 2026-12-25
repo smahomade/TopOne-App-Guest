@@ -5,11 +5,13 @@ import { router, useFocusEffect, useIsFocused, useLocalSearchParams, useNavigati
 import type { User } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import BookingRequestCard from '@/components/BookingRequestCard';
 import CustomButton from '@/components/CustomButton';
 import LoadProblem from '@/components/LoadProblem';
 import TextLink from '@/components/TextLink';
 import { useRealtimeQuery } from '@/hooks/useRealtimeQuery';
 import { useSession } from '@/hooks/useSession';
+import { refreshUnreadCount } from '@/hooks/useUnreadCount';
 import { fetchLocations } from '@/lib/adminContent';
 import { getErrorText } from '@/lib/errors';
 import { formatMoney } from '@/lib/offers';
@@ -422,7 +424,8 @@ function normalizeCustomerName(value: string) {
 	return value.trim().length > 0 ? value.trim() : 'Customer';
 }
 
-// Values look like "2026-11-20", or "2026-11-20 Morning" when a time of day was picked.
+// Values look like "2026-11-20 2:30pm", or "2026-11-20 any time". In English
+// whatever the phone's language is, as it's the salon that reads it.
 function formatPreferredDateLabel(value: string) {
 	const [datePart, ...timeParts] = value.trim().split(' ');
 	const timeOfDay = timeParts.join(' ');
@@ -432,9 +435,9 @@ function formatPreferredDateLabel(value: string) {
 		return value;
 	}
 
-	const weekday = parsedDate.toLocaleDateString([], { weekday: 'short' });
-	const month = parsedDate.toLocaleDateString([], { month: 'short' });
-	const day = parsedDate.toLocaleDateString([], { day: 'numeric' });
+	const weekday = parsedDate.toLocaleDateString('en-GB', { weekday: 'short' });
+	const month = parsedDate.toLocaleDateString('en-GB', { month: 'short' });
+	const day = parsedDate.getDate();
 
 	return timeOfDay ? `${weekday} ${month} ${day}, ${timeOfDay}` : `${weekday} ${month} ${day}`;
 }
@@ -463,6 +466,11 @@ function buildBookingRequestMessage(customerName: string, services: BookingSelec
 	return `${BOOKING_REQUEST_PREFIX} ${normalizedName} would like to book for\n${summary}\n\nPreferred dates:\n${preferredDatesSummary}\n\n(Please ${normalizedName} wait for an admin to respond)`;
 }
 
+// "(Creative Director (Cayom))" reads better as "(Creative Director, Cayom)".
+function tidyServiceLine(line: string) {
+	return line.replace(/\(([^()]+?)\s*\(([^()]+)\)\)/, '($1, $2)');
+}
+
 function parseBookingRequest(messageBody: string) {
 	const cleanBody = stripBookingPrefix(messageBody);
 	const lines = cleanBody.split('\n').map((line) => line.trim());
@@ -484,9 +492,9 @@ function parseBookingRequest(messageBody: string) {
 	const preferredDateLines = preferredDatesIndex >= 0
 		? lines.slice(preferredDatesIndex + 1)
 		: [];
-	const cleanedServiceLines = serviceLines.filter((line) => line.length > 0 && !line.startsWith('(Please'));
+	const cleanedServiceLines = serviceLines.filter((line) => line.length > 0 && !line.startsWith('(Please')).map(tidyServiceLine);
 	const cleanedPreferredDateLines = preferredDateLines.filter((line) => line.length > 0 && !line.startsWith('(Please'));
-	const inlineServicesSummary = bookingMatch[2]?.trim() || null;
+	const inlineServicesSummary = tidyServiceLine(bookingMatch[2]?.trim() ?? '') || null;
 	const parsedServicesSummary = cleanedServiceLines.length > 0 ? cleanedServiceLines.join('\n') : inlineServicesSummary;
 
 	return {
@@ -534,15 +542,6 @@ function stripBookingPrefix(messageBody: string) {
 
 function stripLocationPrefix(messageBody: string) {
 	return messageBody.replace(/^\[LOC:[^\]]+\]\s*/, '').trim();
-}
-
-function getBookingFollowUpNote(messageBody: string) {
-	const segments = stripBookingPrefix(messageBody)
-		.split('\n\n')
-		.map((segment) => segment.trim())
-		.filter((segment) => segment.length > 0);
-
-	return segments.find((segment) => segment.startsWith('(Please')) ?? '';
 }
 
 function groupMessagesIntoSections(messages: MessageItem[]): BookingSection[] {
@@ -845,6 +844,7 @@ const Book = () => {
 				return;
 			}
 
+			refreshUnreadCount();
 			await refetch();
 		},
 		[refetch]
@@ -1311,57 +1311,31 @@ const Book = () => {
 						renderItem={({ item }) => {
 							const isClientMessage = item.senderRole === 'client';
 							const bookingDetails = item.body.includes(BOOKING_REQUEST_PREFIX) ? parseBookingRequest(item.body) : null;
-							const serviceLines = splitBookingLines(bookingDetails?.servicesSummary ?? null);
-							const preferredDateLines = splitBookingLines(bookingDetails?.preferredDatesSummary ?? null);
-							const bookingFollowUpNote = item.body.includes(BOOKING_REQUEST_PREFIX) ? getBookingFollowUpNote(item.body) : '';
+
+							if (bookingDetails?.customerName && bookingDetails.servicesSummary) {
+								return (
+									<BookingRequestCard
+										customerName={bookingDetails.customerName}
+										dates={splitBookingLines(bookingDetails.preferredDatesSummary)}
+										isWaiting={!isSelectedConversationClosed && !newestFirst.some((message) => message.senderRole === 'admin')}
+										sentAt={formatTimestamp(item.createdAt)}
+										services={splitBookingLines(bookingDetails.servicesSummary)}
+									/>
+								);
+							}
 
 							return (
 								<View className={`mb-3 ${isClientMessage ? 'items-end' : 'items-start'}`}>
 									<View
-										className={`max-w-[92%] rounded-2xl px-4 py-3 ${isClientMessage ? 'bg-ink' : 'bg-cream'}`}
-										style={{ borderWidth: 1, borderColor: isClientMessage ? '#1A1817' : '#E4DDD3' }}
+										className={`max-w-[92%] rounded-2xl border-ink px-4 py-3 ${isClientMessage ? 'bg-ink' : 'bg-card'}`}
+										style={{ borderWidth: 1.5 }}
 									>
 										<Text className={`font-psemibold text-xs ${isClientMessage ? 'text-cream' : 'text-ink'}`}>
 											{item.senderLabel}
 										</Text>
-										{bookingDetails?.customerName && bookingDetails?.servicesSummary ? (
-											<>
-												<Text className={`mt-2 font-pbold text-base ${isClientMessage ? 'text-cream' : 'text-ink'}`}>
-													{bookingDetails.customerName}
-												</Text>
-												<View className="mt-2 gap-1">
-													{serviceLines.map((line, index) => (
-														<Text key={`${item.id}-service-${index}`} className={`font-psemibold text-sm ${isClientMessage ? 'text-cream' : 'text-ink'}`}>
-															{line}
-														</Text>
-													))}
-												</View>
-												{bookingDetails.preferredDatesSummary ? (
-													<View className="mt-3">
-														<Text className={`font-psemibold text-sm ${isClientMessage ? 'text-cream' : 'text-ink'}`}>
-															Preferred dates:
-														</Text>
-														<View className="mt-1 gap-1">
-															{preferredDateLines.map((line, index) => (
-																<Text key={`${item.id}-date-${index}`} className={`font-psemibold text-sm ${isClientMessage ? 'text-cream' : 'text-ink'}`}>
-																	{line}
-																</Text>
-															))}
-														</View>
-													</View>
-												) : null}
-												{bookingFollowUpNote ? (
-													<Text className={`mt-3 font-pregular text-sm ${isClientMessage ? 'text-cream' : 'text-muted'}`}>
-														{bookingFollowUpNote}
-													</Text>
-												) : null}
-											</>
-										) : (
-											<Text className={`mt-1 font-pregular text-sm ${isClientMessage ? 'text-cream' : 'text-ink'}`}>
-												{stripBookingPrefix(item.body)}
-											</Text>
-										)}
-										
+										<Text className={`mt-1 font-pregular text-sm ${isClientMessage ? 'text-cream' : 'text-ink'}`}>
+											{stripBookingPrefix(item.body)}
+										</Text>
 										<Text className={`mt-2 font-pregular text-[11px] ${isClientMessage ? 'text-cream' : 'text-muted'}`}>
 											{formatTimestamp(item.createdAt)}
 										</Text>
@@ -1394,27 +1368,6 @@ const Book = () => {
 										{conversationClosedById[section.id] ? (
 											<Text className="mt-2 font-psemibold text-xs uppercase tracking-wider text-[#B3261E]">Closed conversation</Text>
 										) : null}
-										{section.bookingServicesSummary ? (
-											<>
-												<Text className="mt-3 font-psemibold text-sm text-ink" numberOfLines={2}>
-													{section.bookingServicesSummary}
-												</Text>
-												{section.bookingPreferredDatesSummary ? (
-													<View className="mt-3 rounded-2xl border border-ink/30 bg-ink/10 px-3 py-3">
-														<Text className="font-psemibold text-[11px] uppercase tracking-wider text-ink">
-															Preferred dates
-														</Text>
-														<Text className="mt-1 font-psemibold text-sm leading-5 text-ink" numberOfLines={3}>
-															{section.bookingPreferredDatesSummary}
-														</Text>
-													</View>
-												) : null}
-											</>
-										) : (
-											<Text className="mt-3 font-pregular text-sm text-muted" numberOfLines={2}>
-												{section.preview}
-											</Text>
-										)}
 									</View>
 									<View className="items-end">
 										<Text className="font-psemibold text-[11px] text-ink">{formatTimestamp(section.lastMessageAt)}</Text>
@@ -1432,6 +1385,27 @@ const Book = () => {
 										})()}
 									</View>
 								</View>
+								{section.bookingServicesSummary ? (
+									<>
+										<Text className="mt-3 font-psemibold text-sm text-ink" numberOfLines={2}>
+											{section.bookingServicesSummary}
+										</Text>
+										{section.bookingPreferredDatesSummary ? (
+											<View className="mt-3 rounded-2xl border border-ink/30 bg-ink/10 px-3 py-3">
+												<Text className="font-psemibold text-[11px] uppercase tracking-wider text-ink">
+													Preferred dates
+												</Text>
+												<Text className="mt-1 font-psemibold text-sm leading-5 text-ink" numberOfLines={3}>
+													{section.bookingPreferredDatesSummary}
+												</Text>
+											</View>
+										) : null}
+									</>
+								) : (
+									<Text className="mt-3 font-pregular text-sm text-muted" numberOfLines={2}>
+										{section.preview}
+									</Text>
+								)}
 							</Pressable>
 						)}
 						ListEmptyComponent={
