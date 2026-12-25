@@ -26,7 +26,7 @@ import {
 	unclaimBooking,
 	type PendingBooking,
 } from '@/lib/pendingBooking';
-import { askForNotifications, setConversationOnScreen } from '@/lib/phoneNotifications';
+import { askForNotifications, onArrival, setConversationOnScreen } from '@/lib/phoneNotifications';
 import { supabase } from '@/lib/supabase';
 
 type Row = Record<string, unknown>;
@@ -725,6 +725,10 @@ const Book = () => {
 		enabled,
 		reloadKey: `${userId}:${activeLocationId}`,
 	});
+
+	// The live link can be down, and a reply to the conversation on the screen
+	// doesn't drop down from the top.
+	useEffect(() => onArrival(() => void refetch()), [refetch]);
 
 	// Until this customer's own messages load, there are none to show.
 	const hasLoaded = userId !== null && messageResult.ownerId === userId;

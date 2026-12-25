@@ -41,6 +41,13 @@ export function getConversationId(notification: Notification): string | null {
   return typeof conversationId === 'string' ? conversationId : null;
 }
 
+/** Calls `listener` each time one arrives while the app is open. Returns how to stop. */
+export function onArrival(listener: () => void): () => void {
+  const subscription = Notifications?.addNotificationReceivedListener(() => listener());
+
+  return () => subscription?.remove();
+}
+
 // Only asked while the app is open. The phone shows the others by itself.
 Notifications?.setNotificationHandler({
   handleNotification: async (notification) => {

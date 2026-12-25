@@ -101,7 +101,8 @@ begin
         platform = excluded.platform,
         saved_at = now();
 
-  -- Ten phones each is plenty. It stops one account filling the table.
+  -- Ten phones each is plenty, or fifty for a login the staff share. It stops
+  -- one account filling the table.
   delete from public.push_tokens t
   where t.token in (
     select mine.token
@@ -109,7 +110,7 @@ begin
     where mine.user_id = owner_id
       and mine.app = for_app
     order by mine.saved_at desc, mine.token
-    offset 10
+    offset case when for_app = 'staff' then 50 else 10 end
   );
 end;
 $$;
@@ -216,7 +217,14 @@ begin
     -- Somebody who has stopped being staff isn't told, even if they never
     -- signed out.
     join public.profiles p on p.id = t.user_id and p.admin_code is not null
-    where t.app = 'staff';
+    where t.app = 'staff'
+      -- One customer can only send 30 messages in 10 minutes, but could carry on
+      -- with a new account each time. After 60 the phone stays quiet for a bit.
+      and (
+        select count(*)
+        from public.push_tickets k
+        where k.token = t.token and k.sent_at > now() - interval '10 minutes'
+      ) < 60;
   end if;
 end;
 $$;
@@ -323,6 +331,8 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
+-- Gives up on the notification, not the message, if something is locked.
+set lock_timeout = '2s'
 as $$
 begin
   if exists (
