@@ -127,7 +127,11 @@ name: First-time tutorial
 - waitForAnimationToEnd:
     timeout: 1500
 - takeScreenshot: t12-time
-- tapOn: "11am"
+# Slides the hours on the wheel, and leaves them there
+- swipe:
+    from: "12pm"
+    direction: UP
+    duration: 400
 - extendedWaitUntil:
     visible: "This sends your booking"
     timeout: 60000
