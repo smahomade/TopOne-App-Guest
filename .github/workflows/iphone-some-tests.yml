@@ -1,0 +1,79 @@
+name: iPhone full test, chosen parts
+
+# Runs part of the full test by itself: the tests of a phone that GitHub had no
+# Mac for, or one test that has just been corrected. iphone-full-test.yml always
+# runs everything, and a phone GitHub drops can only go back in its queue once
+# the others have finished.
+#
+# To start it, change the list below and push that to iphone-full-test. The app
+# comes from an earlier run of the full test, so if the app's own code has
+# changed since then, run the full test instead.
+
+on:
+  push:
+    branches: [iphone-full-test]
+    paths:
+      - .github/workflows/iphone-some-tests.yml
+
+concurrency:
+  group: iphone-some-tests-${{ github.sha }}
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  # The run of iphone-full-test.yml that made the app
+  APP_FROM: "51784472810"
+
+jobs:
+  test:
+    name: ${{ matrix.iphone }}, ${{ matrix.part }}
+    runs-on: macos-26
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - iphone: iPhone 12 Pro
+            part: accounts
+            tests: 5 6 7 8 10 11 12
+    steps:
+      - uses: actions/checkout@v5
+
+      # Maestro runs on Java
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: app-for-full-test
+          run-id: ${{ env.APP_FROM }}
+          github-token: ${{ github.token }}
+
+      - name: Unpack the app
+        run: |
+          ditto -x -k simulator-app.zip built
+          echo "APP_PATH=$(ls -d "$PWD"/built/*.app)" >> "$GITHUB_ENV"
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Go through the app
+        env:
+          IPHONE: ${{ matrix.iphone }}
+          TESTS: ${{ matrix.tests }}
+        run: bash .maestro/full/run.sh "$APP_PATH" "$IPHONE" $TESTS
+
+      - name: Save the pictures
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: full-test-${{ matrix.iphone }}-${{ matrix.part }}
+          path: maestro-out/
+          if-no-files-found: warn
+          retention-days: 14
