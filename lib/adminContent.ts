@@ -74,8 +74,6 @@ export const GALLERY_CONTENT_TABLES = ['collections'];
 export const LOCATION_CONTENT_TABLES = ['locations', 'opening_times'];
 export const SERVICES_CONTENT_TABLES = ['services'];
 
-const LATEST_LOOKS = 10;
-
 type OpeningTimeRow = {
   close_time?: string | null;
   day_of_week?: number | string | null;
@@ -383,28 +381,6 @@ export async function fetchGalleryImages(): Promise<LiveContentResult<GalleryIma
       year: getYear(row),
     };
   });
-}
-
-/** The newest photos in the collection, for Home. */
-export async function fetchLatestLooks(): Promise<GalleryImage[]> {
-  const { data: images } = await fetchGalleryImages();
-  const looks = new Set<string>();
-
-  return images
-    // Photos added on the same day stay in the Collection page's order.
-    .sort((leftImage, rightImage) => rightImage.addedOn.localeCompare(leftImage.addedOn))
-    // The website's photos of one person from several sides have nearly the same
-    // name, as in "Short-Bob-model.jpg" and "Short-bob-modell-2.jpg", and one of
-    // each is enough here. Photos staff add are named after the time instead.
-    .filter(({ imageUrl }) => {
-      const fileName = imageUrl.split('/').pop() ?? '';
-      const look = /\d{4}/.test(fileName) ? fileName : fileName.toLowerCase().replace(/[^a-z]/g, '').slice(0, 12);
-      const isNew = !looks.has(look);
-      looks.add(look);
-
-      return isNew;
-    })
-    .slice(0, LATEST_LOOKS);
 }
 
 export async function fetchLocations(): Promise<LiveContentResult<LocationCard[]>> {
