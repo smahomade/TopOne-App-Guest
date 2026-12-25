@@ -18,6 +18,10 @@ on:
   workflow_dispatch:
   push:
     branches: [iphone-full-test]
+    # Phone notifications have a small test of their own (iphone-notifications.yml)
+    paths-ignore:
+      - .github/workflows/iphone-notifications.yml
+      - .maestro/notifications/**
 
 concurrency:
   group: iphone-full-test-${{ github.ref }}
