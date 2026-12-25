@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
 import { useSyncExternalStore } from 'react';
 
+import { isHoliday } from '@/lib/openingHours';
+
 // The hands-on tutorial offered the first time someone reaches Home. It runs
 // on the real pages: each step lights up one real button, and everything else
 // is blocked until that button is tapped (components/TutorialLayer.tsx draws
@@ -153,9 +155,6 @@ export function closeTutorial() {
   update({ phase: 'off' });
 }
 
-// Days the salon is likely to be shut even though the calendar allows them
-const HOLIDAYS = ['12-25', '12-26', '1-1'];
-
 /**
  * The day the tutorial asks for: at least three days ahead, as some offers need
  * a patch test 48 hours before. `closedWeekdays` counts from Monday as 0.
@@ -165,9 +164,8 @@ export function getPracticeDay(closedWeekdays: Set<number>): Date {
 
   for (let daysAhead = 3; daysAhead < 21; daysAhead += 1) {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead);
-    const isHoliday = HOLIDAYS.includes(`${day.getMonth() + 1}-${day.getDate()}`);
 
-    if (!isHoliday && !closedWeekdays.has((day.getDay() + 6) % 7)) {
+    if (!isHoliday(day.getMonth() + 1, day.getDate()) && !closedWeekdays.has((day.getDay() + 6) % 7)) {
       return day;
     }
   }

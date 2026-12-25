@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useIsFocused, usePathname } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import TutorialLayer from '@/components/TutorialLayer';
 import { supabase } from '@/lib/supabase';
@@ -41,10 +41,13 @@ const PopUp = ({ buttons, icon, iconBackground, onBack, text, title }: PopUpProp
     return () => subscription.remove();
   }, [onBack]);
 
+  // Not Reanimated's `entering`: with the phone's animations switched off, the
+  // closing card then never appeared.
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: shown.get() }));
   const cardStyle = useAnimatedStyle(() => ({ transform: [{ translateY: 20 * (1 - shown.get()) }] }));
 
   return (
-    <Animated.View accessibilityViewIsModal entering={FadeIn.duration(200)} style={styles.backdrop}>
+    <Animated.View accessibilityViewIsModal style={[styles.backdrop, backdropStyle]}>
       <Animated.View style={[styles.card, cardStyle]}>
         <ScrollView contentContainerStyle={styles.cardContent}>
           <View style={[styles.icon, { backgroundColor: iconBackground }]}>
