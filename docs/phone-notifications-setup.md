@@ -3,8 +3,9 @@
 Both apps can tell a phone about a new message while the app is closed: staff
 hear about customers' messages and booking requests, and customers hear about
 the salon's replies. The code is in place in both apps, and the Supabase part
-(step 3) has been live since 25 December 2026. Nothing arrives until the Apple
-and Google steps are done too. Until then the apps work as before.
+(step 3) has been live since 25 December 2026. Steps 1 and 2 were done the same
+day, so what's left is step 4 and the new versions. Until people have those, the
+apps work as before.
 
 You'll end up with:
 
@@ -94,7 +95,8 @@ said yes.
   account, and that notifications pass through Expo, Apple and Google without
   any names or message text.
 - **Google Play > App content > Data safety**, both apps: add **Device or other
-  IDs**, collected, not shared, for app functionality, optional.
+  IDs**, collected, not shared, for app functionality, required (Google's
+  notification service gives an ID to every phone that opens the app).
 - **App Store Connect > App Privacy**: add **Device ID**, linked to the person,
   not used for tracking, for app functionality.
 
@@ -116,6 +118,11 @@ the phones that will be told are in `push_tokens`. The end of
 
 ## Good to know
 
+- **If the live link is down,** an arriving notification also reloads the open
+  conversation, because no banner drops down for the one on the screen.
+- **Limits:** a staff phone goes quiet after 60 notifications in 10 minutes, so
+  nobody can keep it ringing. The messages still arrive in the app. A staff login
+  can have 50 phones, a customer's 10.
 - **When people are asked:** staff on their first Home page after signing in,
   customers after their first message or booking request. Each is asked once.
   After that there's a **Notifications** row on Profile.
@@ -123,5 +130,8 @@ the phones that will be told are in `push_tokens`. The end of
   because it shows on a locked phone. The words are in `phone_notifications_for`
   in the SQL file.
 - **Expo Go** can't receive them. It needs a real build.
+- **Before moving an app to another Expo project,** clear its saved phones first,
+  for example `delete from public.push_tokens where app = 'staff';`. Expo refuses
+  a whole batch that mixes projects, so one old phone would silence all of them.
 - **To turn it off** for everyone, run the two lines at the end of
   `scripts/phone_notifications.sql`.
