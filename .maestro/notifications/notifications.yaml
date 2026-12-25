@@ -1,0 +1,122 @@
+# A customer is asked about notifications after their first message, not before.
+# A notification opens the conversation it's about, with the app open on another
+# page and with the app closed.
+appId: uk.co.topone.app
+name: Phone notifications
+---
+- runScript:
+    file: ../full/steps/ask.js
+    env:
+      DO: reset
+      WITH: "{}"
+# Naming a permission keeps Maestro from answering the one about notifications
+- launchApp:
+    clearState: true
+    permissions:
+      photos: deny
+- extendedWaitUntil:
+    visible: "Book Appointment"
+    timeout: 120000
+- takeScreenshot: 1-01-start
+- tapOn: "Sign in"
+- runFlow:
+    file: ../full/steps/sign-in.yaml
+    env:
+      EMAIL: cara@example.com
+- extendedWaitUntil:
+    visible: "No thanks"
+    timeout: 60000
+- tapOn: "No thanks"
+- extendedWaitUntil:
+    visible: "What's on"
+    timeout: 30000
+- takeScreenshot: 1-02-home
+
+- tapOn: "Messages(, tab.*)?"
+- extendedWaitUntil:
+    visible: "No conversations yet"
+    timeout: 30000
+# Nothing has been asked so far
+- takeScreenshot: 2-01-no-messages-yet
+- tapOn: "Type a message..."
+- inputText: "Do you do bridal hair?"
+- tapOn: "Send message"
+- extendedWaitUntil:
+    visible: "(?s).*Would Like to Send You Notifications.*"
+    timeout: 60000
+- takeScreenshot: 2-02-question
+- runScript:
+    file: ../full/steps/ask.js
+    env:
+      DO: expect
+      WITH: '{"table": "messages", "of": "cara@example.com", "count": 1}'
+- tapOn: "Allow"
+- extendedWaitUntil:
+    visible: "Do you do bridal hair\\?"
+    timeout: 15000
+- takeScreenshot: 2-03-allowed
+# A tap on the chat puts the keyboard away, which uncovers the tabs
+- tapOn: "Do you do bridal hair\\?"
+
+# A second conversation, with a booking request card, for a close look at its edges
+- runFlow:
+    file: ../full/steps/book.yaml
+    env:
+      SERVICE: Blow dry
+- extendedWaitUntil:
+    visible: "Your booking request"
+    timeout: 30000
+- waitForAnimationToEnd
+- runScript:
+    file: phone-ask.js
+    env:
+      DO: look
+      WITH: '{"name": "5-01-request-card"}'
+
+# Leaves the other conversation open, so the notification has to change it
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: ".*General conversation.*"
+    timeout: 15000
+- tapOn: ".*General conversation.*"
+- extendedWaitUntil:
+    visible: "Do you do bridal hair\\?"
+    timeout: 15000
+
+- tapOn: "Profile(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Your Account"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "On\\. We'll tell you when the salon replies\\."
+    centerElement: true
+    timeout: 60000
+- assertVisible: "Notifications"
+- takeScreenshot: 5-02-profile
+
+# The app is open on Profile
+- runScript:
+    file: phone-ask.js
+    env:
+      DO: notify
+      WITH: '{"name": "3-app-open", "to": "cara@example.com", "chat": "[BOOKING_REQUEST]", "text": "11am is free, see you then"}'
+- extendedWaitUntil:
+    visible: "11am is free, see you then"
+    timeout: 20000
+- assertVisible: "Your booking request"
+- assertNotVisible: "Do you do bridal hair\\?"
+- takeScreenshot: 3-02-booking
+
+# The app is closed, and the reply is in the older conversation
+- stopApp
+- runScript:
+    file: phone-ask.js
+    env:
+      DO: notify
+      WITH: '{"name": "4-app-closed", "to": "cara@example.com", "chat": "bridal hair", "text": "Yes, we do"}'
+- extendedWaitUntil:
+    visible: "Yes, we do"
+    timeout: 60000
+- assertVisible: "Do you do bridal hair\\?"
+- assertNotVisible: "Your booking request"
+- takeScreenshot: 4-02-general
