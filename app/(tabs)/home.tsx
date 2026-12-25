@@ -438,9 +438,17 @@ const Home = () => {
         ListHeaderComponent={
           <View className="px-4 pb-4 pt-6">
             <View className="mb-5 flex-row items-center justify-between">
-              <View>
+              {/* A long name shrinks, so it can't push the logo off the side. */}
+              <View className="mr-3 flex-1">
                 <Text className="font-pregular text-sm text-muted">{userName ? 'Welcome back,' : 'Welcome to'}</Text>
-                <Text className="font-display text-[28px] text-ink">{userName ?? 'TopOne'}</Text>
+                <Text
+                  className="font-display text-[28px] text-ink"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.6}
+                >
+                  {userName ?? 'TopOne'}
+                </Text>
               </View>
               <SalonLogo
                 style={{ width: 160, height: 64 }}

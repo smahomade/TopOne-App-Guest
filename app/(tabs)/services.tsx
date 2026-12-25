@@ -13,6 +13,7 @@ import {
   type ServiceRole,
 } from '@/lib/adminContent';
 import { fetchOffers, findOffer, formatMoney, getOfferPrice, type Offer } from '@/lib/offers';
+import { getBookingTimes, getSalonDate } from '@/lib/openingHours';
 import {
   completeTutorialStep,
   endTutorial,
@@ -24,6 +25,7 @@ import {
 } from '@/lib/tutorial';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import CategoryStrip from '../../components/CategoryStrip';
+import DayTimes from '../../components/DayTimes';
 import LoadProblem from '../../components/LoadProblem';
 import NewClientSwitch from '../../components/NewClientSwitch';
 import SalonLogo from '../../components/SalonLogo';
@@ -219,8 +221,6 @@ function getServicePricing(offers: Offer[], mainCategory: string, group: Grouped
   };
 }
 
-const TIME_OPTIONS = ['Morning', 'Afternoon', 'Evening'];
-
 // How many people one request can book the same service for.
 const MAX_QUANTITY = 10;
 
@@ -241,7 +241,9 @@ const Services = () => {
   const [showRolesModal, setShowRolesModal] = useState<boolean>(false);
   const [showDateModal, setShowDateModal] = useState<boolean>(false);
   const [selectedBookingDates, setSelectedBookingDates] = useState<string[]>([]);
-  const [preferredTime, setPreferredTime] = useState<string | null>(null);
+  // A day that isn't in here is any time that day.
+  const [preferredTimes, setPreferredTimes] = useState<Record<string, string>>({});
+  const [lastPickedDate, setLastPickedDate] = useState<string | null>(null);
   const [visibleMonth, setVisibleMonth] = useState<Date>(getMonthStart(new Date()));
   const [savedLocationId, setSavedLocationId] = useState<string | null>(null);
   const [hasResolvedSavedLocation, setHasResolvedSavedLocation] = useState<boolean>(false);
@@ -333,7 +335,9 @@ const Services = () => {
   const categoryNames = useMemo(() => Object.keys(servicesData), [servicesData]);
   const selectedServices = selectedCategory ? servicesData[selectedCategory] ?? [] : [];
   const calendarDays = useMemo(() => buildCalendarDays(visibleMonth), [visibleMonth]);
-  const todayValue = formatDateValue(new Date());
+  // The salon's today, which can be another day for a customer abroad
+  const now = new Date();
+  const todayValue = getSalonDate(now);
   const haveLocationsLoaded = locationResult.sourceTable !== null;
   const haveServicesLoaded = haveLocationsLoaded && (locations.length === 0 || servicesResult.sourceTable !== null);
   const hasLoadFailed = haveLocationsLoaded
@@ -344,6 +348,12 @@ const Services = () => {
     () => new Set((activeLocation?.openingTimes ?? []).filter((entry) => entry.isClosed).map((entry) => entry.dayOfWeek)),
     [activeLocation]
   );
+  const getTimes = (dateValue: string) => getBookingTimes(activeLocation?.openingTimes ?? [], dateValue, now);
+  const isTodayOver = getTimes(todayValue).length === 0;
+  // The day showing its times: the last one tapped, unless it was taken off
+  const openDate = lastPickedDate !== null && selectedBookingDates.includes(lastPickedDate)
+    ? lastPickedDate
+    : selectedBookingDates[selectedBookingDates.length - 1] ?? null;
 
   useFocusEffect(
     useCallback(() => {
@@ -436,7 +446,7 @@ const Services = () => {
       setShowRolesModal(false);
       setShowDateModal(false);
       setSelectedBookingDates([]);
-      setPreferredTime(null);
+      setPreferredTimes({});
     };
     // Only when it starts and ends, so it keeps what was here at the start
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -493,6 +503,8 @@ const Services = () => {
 
   const practiceDay = useMemo(() => (isTutorialRunning ? getPracticeDay(closedWeekdays) : null), [closedWeekdays, isTutorialRunning]);
   const practiceDayValue = practiceDay ? formatDateValue(practiceDay) : null;
+  const practiceTimes = practiceDayValue ? getTimes(practiceDayValue) : [];
+  const practiceTime = practiceTimes[2] ?? practiceTimes[0];
 
   const selectionByService = useMemo(
     () => new Map(bookingSelections.map((selection) => [getServiceKey(selection.serviceCategory, selection.service), selection])),
@@ -633,7 +645,7 @@ const Services = () => {
     }
 
     setSelectedBookingDates([]);
-    setPreferredTime(null);
+    setPreferredTimes({});
     setVisibleMonth(getMonthStart(practiceDay ?? new Date()));
     setShowDateModal(true);
 
@@ -643,11 +655,13 @@ const Services = () => {
       setTutorialText('day', {
         text: `Tap ${dayName} ${practiceDay.getDate()}. You can pick up to three days that suit you.`,
       });
+      setTutorialText('time', { text: `Tap ${practiceTime}.` });
       completeTutorialStep('dates');
     }
   };
 
   const handleToggleBookingDate = (dateValue: string) => {
+    setLastPickedDate(dateValue);
     setSelectedBookingDates((currentDates) => {
       if (currentDates.includes(dateValue)) {
         return currentDates.filter((value) => value !== dateValue);
@@ -691,14 +705,14 @@ const Services = () => {
           )
         ),
         bookingDates: JSON.stringify(
-          selectedBookingDates.map((date) => preferredTime ? `${date} ${preferredTime}` : date)
+          selectedBookingDates.map((date) => `${date} ${preferredTimes[date] ?? 'any time'}`)
         ),
       },
     });
     setShowDateModal(false);
     setBookingSelections([]);
     setSelectedBookingDates([]);
-    setPreferredTime(null);
+    setPreferredTimes({});
   };
 
   // The services load by themselves once the salon has.
@@ -714,9 +728,17 @@ const Services = () => {
 
   const pageHeader = (
     <View className="mb-5 flex-row items-center justify-between">
-      <View>
+      {/* Shrinks to fit beside the logo on a small or zoomed-in phone. */}
+      <View className="mr-3 flex-1">
         <Text className="font-pregular text-sm text-muted">Service Menu</Text>
-        <Text className="mt-1 font-display text-[28px] text-ink">TopOne Salon</Text>
+        <Text
+          className="mt-1 font-display text-[28px] text-ink"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+        >
+          TopOne Salon
+        </Text>
       </View>
       <SalonLogo 
         style={{ width: 120, height: 52 }}
@@ -1015,7 +1037,8 @@ const Services = () => {
                   <Text className="font-psemibold text-xs text-muted">‹</Text>
                 </TouchableOpacity>
 
-                <Text className="font-psemibold text-sm text-ink">
+                {/* Shrinks, so large text doesn't push the arrows off the side */}
+                <Text className="mx-2 flex-1 text-center font-psemibold text-sm text-ink" numberOfLines={1} adjustsFontSizeToFit>
                   {visibleMonth.toLocaleDateString([], { month: 'long', year: 'numeric' })}
                 </Text>
 
@@ -1048,7 +1071,7 @@ const Services = () => {
                   const isPastDate = day.dateValue < todayValue;
                   const dayOfWeek = (new Date(`${day.dateValue}T00:00:00`).getDay() + 6) % 7;
                   const isClosedForLocation = closedWeekdays.has(dayOfWeek);
-                  const isUnavailable = isPastDate || isClosedForLocation;
+                  const isUnavailable = isPastDate || isClosedForLocation || (day.dateValue === todayValue && isTodayOver);
 
                   return (
                     <View key={day.dateValue} style={{ width: '14.28%', alignItems: 'center' }}>
@@ -1077,58 +1100,54 @@ const Services = () => {
 
               {selectedBookingDates.length > 0 ? (
                 <View className="mt-3">
-                  <Text className="font-psemibold text-xs text-muted mb-1">Selected</Text>
-                  <Text className="font-pregular text-xs text-ink">
-                    {selectedBookingDates.map(formatDateLabel).join(' · ')}
-                  </Text>
-
-                  <Text className="font-psemibold text-xs text-muted mb-2 mt-3">Time of day</Text>
-                  <View className="flex-row flex-wrap gap-2">
-                    {[null, ...TIME_OPTIONS].map((option) => {
-                      const isSelected = preferredTime === option;
-
-                      return (
-                        <TouchableOpacity
-                          key={option ?? 'any'}
-                          ref={option === 'Afternoon' ? tutorialRef('time') : undefined}
-                          activeOpacity={0.82}
-                          className={`rounded-full border px-3 py-2 ${isSelected ? 'border-ink bg-ink' : 'border-line'}`}
-                          onPress={() => {
-                            setPreferredTime(option);
-                            completeTutorialStep('time');
-                          }}
-                        >
-                          <Text className={`font-psemibold text-xs ${isSelected ? 'text-cream' : 'text-ink'}`}>
-                            {option ?? 'Any time'}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
+                  <Text className="font-psemibold text-xs text-muted">What time suits you?</Text>
+                  {selectedBookingDates.map((dateValue) => (
+                    <DayTimes
+                      key={dateValue}
+                      dateLabel={formatDateLabel(dateValue)}
+                      isOpen={dateValue === openDate}
+                      onOpen={() => setLastPickedDate(dateValue)}
+                      onSelect={(time) =>
+                        setPreferredTimes(({ [dateValue]: _replaced, ...others }) =>
+                          time === null ? others : { ...others, [dateValue]: time }
+                        )
+                      }
+                      selected={preferredTimes[dateValue] ?? null}
+                      times={getTimes(dateValue)}
+                      tutorialTime={dateValue === practiceDayValue ? practiceTime : undefined}
+                    />
+                  ))}
                 </View>
               ) : (
                 <Text className="mt-3 font-pregular text-xs text-muted">Tap a date to select it.</Text>
               )}
 
-              {/* Every booking passes through here. A request, not a block: the
-                  salon would rather an adult books for anyone under 18. */}
-              <Text className="mt-3 font-pregular text-xs text-muted">
-                Under 18? Please ask a parent or guardian to book.
-              </Text>
-
-              <TouchableOpacity
-                ref={tutorialRef('continueBooking')}
-                activeOpacity={0.82}
-                style={{ marginTop: 14, alignItems: 'center', borderRadius: 12, paddingVertical: 12, backgroundColor: isContinueOff ? '#E4DDD3' : '#1A1817' }}
-                onPress={handleConfirmBookingDates}
-                disabled={isContinueOff}
-              >
-                <Text style={{ fontFamily: 'DMSans-SemiBold', fontSize: 14, color: isContinueOff ? '#8A8178' : '#F4F1EC' }}>
-                  Continue booking
-                </Text>
-              </TouchableOpacity>
-
               </ScrollView>
+
+              {/* Stays in view while the days and times above scroll. Its text
+                  only grows a little, to leave them room when text is large. */}
+              <View className="border-t border-line px-4 pb-4 pt-3">
+                {/* Every booking passes through here. A request, not a block: the
+                    salon would rather an adult books for anyone under 18. */}
+                <Text className="font-pregular text-xs text-muted" maxFontSizeMultiplier={1.4}>
+                  Under 18? Please ask a parent or guardian to book.
+                </Text>
+
+                <TouchableOpacity
+                  ref={tutorialRef('continueBooking')}
+                  activeOpacity={0.82}
+                  style={{ marginTop: 10, alignItems: 'center', borderRadius: 12, paddingVertical: 12, backgroundColor: isContinueOff ? '#E4DDD3' : '#1A1817' }}
+                  onPress={handleConfirmBookingDates}
+                  disabled={isContinueOff}
+                >
+                  <Text
+                    maxFontSizeMultiplier={1.4}
+                    style={{ fontFamily: 'DMSans-SemiBold', fontSize: 14, color: isContinueOff ? '#8A8178' : '#F4F1EC' }}
+                  >
+                    Continue booking
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
             <TutorialLayer name="calendar" />
           </View>

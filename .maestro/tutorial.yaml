@@ -122,12 +122,12 @@ name: First-time tutorial
 - tapOn:
     id: "tutorial-day"
 - extendedWaitUntil:
-    visible: "Morning or afternoon\\?"
+    visible: "Pick a time"
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 1500
-- takeScreenshot: t12-afternoon
-- tapOn: "Afternoon"
+- takeScreenshot: t12-time
+- tapOn: "11am"
 - extendedWaitUntil:
     visible: "This sends your booking"
     timeout: 60000

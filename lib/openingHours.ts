@@ -11,6 +11,11 @@ const HOLIDAYS = ['12-25', '12-26', '1-1'];
 
 type Hours = { close: number; open: number };
 
+const BOOKING_STEP = 30;
+
+// For a day the salon hasn't filled in
+const USUAL_HOURS: Hours = { close: 18 * 60, open: 9 * 60 };
+
 /** `month` counts from January as 1. */
 export function isHoliday(month: number, day: number): boolean {
   return HOLIDAYS.includes(`${month}-${day}`);
@@ -60,6 +65,36 @@ function getHours(openingTimes: OpeningTime[], day: Date): Hours | 'closed' | nu
   const close = getMinutes(times?.closeTime);
 
   return open !== null && close !== null && open < close ? { close, open } : null;
+}
+
+/** Today where the salon is, as "2026-12-29". */
+export function getSalonDate(now: Date): string {
+  return getSalonTime(now).toISOString().slice(0, 10);
+}
+
+/**
+ * The times a customer can ask for on a day such as "2026-12-29": every half
+ * hour while the salon is open. Today only has the ones still to come.
+ */
+export function getBookingTimes(openingTimes: OpeningTime[], date: string, now: Date): string[] {
+  const hours = getHours(openingTimes, new Date(`${date}T00:00:00Z`)) ?? USUAL_HOURS;
+  const today = getSalonDate(now);
+
+  if (hours === 'closed' || date < today) {
+    return [];
+  }
+
+  const salonTime = getSalonTime(now);
+  const minutesNow = date === today ? salonTime.getUTCHours() * 60 + salonTime.getUTCMinutes() : -1;
+  const times: string[] = [];
+
+  for (let minutes = hours.open; minutes + BOOKING_STEP <= hours.close; minutes += BOOKING_STEP) {
+    if (minutes > minutesNow) {
+      times.push(formatTime(minutes));
+    }
+  }
+
+  return times;
 }
 
 /**

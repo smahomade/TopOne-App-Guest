@@ -141,9 +141,17 @@ const Collection = () => {
               />
             </TouchableOpacity>
           ) : (
-            <View>
+            // Shrinks to fit beside the logo on a small or zoomed-in phone
+            <View className="mr-3 flex-1">
               <Text className="font-pregular text-sm text-muted">Collection</Text>
-              <Text className="mt-1 font-display text-[28px] text-ink">Collection</Text>
+              <Text
+                className="mt-1 font-display text-[28px] text-ink"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+              >
+                Collection
+              </Text>
             </View>
           )}
           <SalonLogo

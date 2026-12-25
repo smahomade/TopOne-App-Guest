@@ -87,7 +87,7 @@ name: iPhone signed-out check
     commands:
       - tapOn: "17"
 - tapOn:
-    text: "Afternoon"
+    text: "11am"
     optional: true
 - takeScreenshot: 06-date-and-time
 - tapOn: "Continue booking"

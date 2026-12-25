@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import TutorialPopUps from '@/components/TutorialPopUps';
 import { useRequirePhoneNumber } from '@/hooks/useRequirePhoneNumber';
+import { useUnreadCount } from '@/hooks/useUnreadCount';
 import { tutorialRef } from '@/lib/tutorial';
 
 // Height of the icon-and-label area, not counting the phone's own navigation
@@ -12,21 +13,39 @@ import { tutorialRef } from '@/lib/tutorial';
 const TAB_BAR_CONTENT_HEIGHT = 64;
 
 type TabIconProps = {
+    // A number in the corner, such as unread messages. Hidden at 0.
+    badge?: number;
     color: ColorValue;
     focused: boolean;
     icon: ImageSourcePropType;
     name: string;
 }
 
-const TabIcon = ({ icon, color, name, focused }: TabIconProps) => {
+const TabIcon = ({ badge = 0, icon, color, name, focused }: TabIconProps) => {
     return(
         <View className="items-center justify-center gap-2">
-            <Image
-                source={icon} 
-                resizeMode='contain'
-                tintColor={color}
-                className="w-6 h-6"
-             />
+            <View>
+                <Image
+                    source={icon} 
+                    resizeMode='contain'
+                    tintColor={color}
+                    className="w-6 h-6"
+                 />
+                {badge > 0 ? (
+                    <View
+                        style={{
+                            position: 'absolute', top: -7, left: 15,
+                            minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4,
+                            borderWidth: 1.5, borderColor: '#FFFFFF', backgroundColor: '#B3261E',
+                            alignItems: 'center', justifyContent: 'center',
+                        }}
+                    >
+                        <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }} numberOfLines={1} maxFontSizeMultiplier={1}>
+                            {badge > 99 ? '99+' : badge}
+                        </Text>
+                    </View>
+                ) : null}
+            </View>
 
              {/* One line, and only a little bigger with large phone text sizes:
                  five tabs share a small phone's width, so "Collection" broke
@@ -51,6 +70,8 @@ const TabsLayout = () => {
   // No way into booking or messages without a phone number: the salon needs
   // it to confirm a booking request.
   useRequirePhoneNumber('replace');
+
+  const unread = useUnreadCount();
 
   return (
     <>
@@ -131,12 +152,14 @@ const TabsLayout = () => {
             options={{
                 title: 'Messages',
                 headerShown: false,
+                tabBarAccessibilityLabel: unread > 0 ? `Messages, tab, ${unread} unread` : undefined,
                 tabBarIcon: ({ color,focused }) => (
                     <TabIcon 
                         icon={icons.bookmark}
                         color={color}
                         name="Messages"
                         focused={focused}
+                        badge={unread}
                      />
                 )
             }}
