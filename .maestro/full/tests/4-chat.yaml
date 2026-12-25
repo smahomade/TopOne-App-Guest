@@ -109,3 +109,25 @@ name: Chatting with the salon
 - extendedWaitUntil:
     visible: "Booking Support"
     timeout: 10000
+
+# The number on Messages: replies that haven't been opened yet
+- tapOn: "Home(, tab.*)?"
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: salon-says
+      WITH: '{"to": "tess@example.com", "text": "One more thing"}'
+- extendedWaitUntil:
+    visible: "Messages, tab, 1 unread"
+    timeout: 20000
+- takeScreenshot: 4-07-number
+- tapOn: "Messages, tab, 1 unread"
+- tapOn: ".*General conversation.*"
+- extendedWaitUntil:
+    visible: "One more thing"
+    timeout: 15000
+- tapOn: "Back"
+- extendedWaitUntil:
+    notVisible: "Messages, tab, 1 unread"
+    timeout: 15000
+- takeScreenshot: 4-08-number-gone

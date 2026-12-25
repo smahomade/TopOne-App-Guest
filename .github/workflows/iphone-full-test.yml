@@ -118,10 +118,12 @@ jobs:
       fail-fast: false
       matrix:
         iphone: [iPhone 12 Pro]
-        part: [hours and looks]
+        part: [bookings, accounts]
         include:
-          - part: hours and looks
-            tests: 12
+          - part: bookings
+            tests: 1 2 3 4 9
+          - part: accounts
+            tests: 5 6 7 8 10 11 12
           # The smallest iPhone on sale, all in one go: a second job would have to
           # wait for a second Mac
           - iphone: iPhone SE (3rd generation)

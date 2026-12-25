@@ -51,6 +51,10 @@ name: Opening hours and latest looks on Home
     notVisible: "Directions to the salon"
     timeout: 30000
 - takeScreenshot: 12-05-map
+# Apple Maps asks where the phone is, and its question would stay on top
+- tapOn:
+    text: "Don.t Allow"
+    optional: true
 - launchApp:
     stopApp: false
 - extendedWaitUntil:

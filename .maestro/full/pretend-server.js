@@ -868,6 +868,13 @@ function answerTable({ body, json, request, response, url, userId }) {
     return send(200, shapeRows(table, findRows(table, url).filter((row) => canRead(table, row, userId)), url));
   }
 
+  // Only how many there are: the number of unread messages
+  if (request.method === 'HEAD') {
+    const count = findRows(table, url).filter((row) => canRead(table, row, userId)).length;
+    response.writeHead(200, { 'content-range': `*/${count}`, 'content-type': 'application/json' });
+    return response.end();
+  }
+
   if (request.method === 'POST') {
     const isUpsert = wants.includes('resolution=merge-duplicates');
     const keys = (url.searchParams.get('on_conflict') ?? keyOf(table)).split(',');

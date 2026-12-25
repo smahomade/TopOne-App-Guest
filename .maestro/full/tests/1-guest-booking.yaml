@@ -56,6 +56,8 @@ name: A guest books, signs in and chats
 - extendedWaitUntil:
     visible: "Preferred dates:"
     timeout: 30000
+- assertVisible: "Your booking request"
+- assertVisible: "The salon will reply here to confirm your time\\."
 - takeScreenshot: 1-04-request-sent
 - runScript:
     file: ../steps/ask.js
@@ -63,7 +65,7 @@ name: A guest books, signs in and chats
       DO: expect
       WITH: |
         {"table": "messages", "of": "cara@example.com", "count": 1, "settle": 3000,
-         "where": {"content": "[BOOKING_REQUEST] Cara Hill would like to book for\nBlow dry (Stylist)\nWash, cut & finish (Senior Stylist)\n\nPreferred dates:\n*, Afternoon*"}}
+         "where": {"content": "[BOOKING_REQUEST] Cara Hill would like to book for\nBlow dry (Stylist)\nWash, cut & finish (Senior Stylist)\n\nPreferred dates:\n*, 11am*"}}
 
 # Chatting, with the keyboard open the whole time
 - tapOn: "Type a message..."
@@ -85,6 +87,7 @@ name: A guest books, signs in and chats
     visible: "Lovely, see you both then"
     timeout: 15000
 - takeScreenshot: 1-06-reply
+- assertNotVisible: "The salon will reply here.*"
 # It was on screen, so it counts as read
 - runScript:
     file: ../steps/ask.js
