@@ -11,7 +11,9 @@ const HOLIDAYS = ['12-25', '12-26', '1-1'];
 
 type Hours = { close: number; open: number };
 
-const BOOKING_STEP = 30;
+const BOOKING_STEP = 15;
+// The last booking is this long before closing
+const SHORTEST_BOOKING = 30;
 
 // For a day the salon hasn't filled in
 const USUAL_HOURS: Hours = { close: 18 * 60, open: 9 * 60 };
@@ -46,7 +48,7 @@ function getMinutes(time: string | null | undefined): number | null {
 }
 
 /** Minutes since midnight as "7pm" or "9:30am". */
-function formatTime(minutes: number): string {
+export function formatTime(minutes: number): string {
   const hour = Math.floor(minutes / 60);
   const minute = minutes % 60;
 
@@ -73,10 +75,11 @@ export function getSalonDate(now: Date): string {
 }
 
 /**
- * The times a customer can ask for on a day such as "2026-12-29": every half
- * hour while the salon is open. Today only has the ones still to come.
+ * The times a customer can ask for on a day such as "2026-12-29", as minutes
+ * since midnight: every quarter of an hour while the salon is open. Today only
+ * has the ones still to come.
  */
-export function getBookingTimes(openingTimes: OpeningTime[], date: string, now: Date): string[] {
+export function getBookingTimes(openingTimes: OpeningTime[], date: string, now: Date): number[] {
   const hours = getHours(openingTimes, new Date(`${date}T00:00:00Z`)) ?? USUAL_HOURS;
   const today = getSalonDate(now);
 
@@ -86,11 +89,12 @@ export function getBookingTimes(openingTimes: OpeningTime[], date: string, now: 
 
   const salonTime = getSalonTime(now);
   const minutesNow = date === today ? salonTime.getUTCHours() * 60 + salonTime.getUTCMinutes() : -1;
-  const times: string[] = [];
+  const times: number[] = [];
+  const first = Math.ceil(hours.open / BOOKING_STEP) * BOOKING_STEP;
 
-  for (let minutes = hours.open; minutes + BOOKING_STEP <= hours.close; minutes += BOOKING_STEP) {
+  for (let minutes = first; minutes + SHORTEST_BOOKING <= hours.close; minutes += BOOKING_STEP) {
     if (minutes > minutesNow) {
-      times.push(formatTime(minutes));
+      times.push(minutes);
     }
   }
 

@@ -15,7 +15,8 @@ type BookingRequestCardProps = {
 /** The booking request at the top of a conversation. The staff app has the same card. */
 const BookingRequestCard = ({ customerName, dates, isWaiting, sentAt, services }: BookingRequestCardProps) => (
   <View className="mb-4">
-    <View className="overflow-hidden rounded-2xl border-ink bg-card" style={{ borderWidth: 1.5 }}>
+    {/* Dark behind the white part: iPhones can leave a thin gap inside the border. */}
+    <View className="overflow-hidden rounded-2xl border-ink bg-ink" style={{ borderWidth: 1.5 }}>
       <View className="flex-row items-center bg-ink px-4 py-2" style={{ columnGap: 8 }}>
         <Image source={icons.scissors} resizeMode="contain" style={{ height: 16, width: 16 }} tintColor="#F4F1EC" />
         <Text className="flex-1 font-pbold text-xs uppercase text-cream" style={{ letterSpacing: 0.5 }}>
@@ -23,7 +24,7 @@ const BookingRequestCard = ({ customerName, dates, isWaiting, sentAt, services }
         </Text>
       </View>
 
-      <View className="px-4 py-3">
+      <View className="bg-card px-4 py-3">
         <Text className="font-pbold text-base text-ink">{customerName}</Text>
 
         <View className="mt-2" style={{ rowGap: 4 }}>

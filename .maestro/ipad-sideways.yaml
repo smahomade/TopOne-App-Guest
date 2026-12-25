@@ -62,8 +62,10 @@ name: iPad sideways check
     visible: "Book Appointment"
     timeout: 60000
 - tapOn: "Book Appointment"
+# Not the heading above the offers: staff can change that
 - extendedWaitUntil:
-    visible: "What's on"
+    visible:
+      id: "home-salon"
     timeout: 90000
 - waitForAnimationToEnd
 - takeScreenshot: 06-home
