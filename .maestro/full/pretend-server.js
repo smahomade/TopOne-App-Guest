@@ -53,6 +53,10 @@ const COLUMNS = {
     show_captions: 'boolean! = false', caption: 'text', cover_zoom: 'real', cover_x: 'real', cover_y: 'real',
   },
   conversation_metadata: { conversation_id: 'uuid!', closed_at: 'timestamp' },
+  holiday_hours: {
+    location_id: 'uuid!', day: 'date!', is_closed: 'boolean! = true', open_time: 'time', close_time: 'time',
+    created_at: 'timestamp! = now',
+  },
   locations: {
     id: 'uuid! = new', name: 'text!', address_line_1: 'text', address_line_2: 'text', suburb: 'text', city: 'text',
     country: 'text', postcode: 'text', phone: 'text', email: 'text', image_url: 'text', opening_hours: 'text',
@@ -83,11 +87,12 @@ for (const columns of Object.values(COLUMNS)) {
   }
 }
 
-const KEYS = { app_settings: 'key', conversation_metadata: 'conversation_id' };
+const KEYS = { app_settings: 'key', conversation_metadata: 'conversation_id', holiday_hours: 'location_id,day' };
 const keyOf = (table) => KEYS[table] ?? 'id';
+const hasSameKey = (table, row, other) => keyOf(table).split(',').every((name) => row[name] === other[name]);
 
 // Everyone can read these; only staff can change them.
-const SALON_TABLES = ['app_settings', 'banners', 'collections', 'locations', 'opening_times', 'services'];
+const SALON_TABLES = ['app_settings', 'banners', 'collections', 'holiday_hours', 'locations', 'opening_times', 'services'];
 
 function convert(table, name, value) {
   if (value === null || value === undefined) {
@@ -168,6 +173,8 @@ function check(table, row) {
     must(row.cover_zoom === null || (row.cover_zoom >= 0.1 && row.cover_zoom <= 3), 'cover_zoom');
     must(row.cover_x === null || (row.cover_x >= 0 && row.cover_x <= 1), 'cover_x');
     must(row.cover_y === null || (row.cover_y >= 0 && row.cover_y <= 1), 'cover_y');
+  } else if (table === 'holiday_hours') {
+    must(row.is_closed || (row.open_time !== null && row.close_time !== null && row.open_time < row.close_time), 'times');
   } else if (table === 'opening_times') {
     must(row.day_of_week >= 0 && row.day_of_week <= 6, 'day_of_week');
   }
@@ -230,7 +237,8 @@ function readFilter([name, condition]) {
 }
 
 function findRows(table, url) {
-  const filters = [...url.searchParams].filter(([name]) => !NOT_FILTERS.includes(name)).map(readFilter);
+  // One with a dot is about the rows that belong to these: shapeRows does those
+  const filters = [...url.searchParams].filter(([name]) => !NOT_FILTERS.includes(name) && !name.includes('.')).map(readFilter);
 
   for (const [name] of filters.flat()) {
     if (!COLUMNS[table][name]) throw new Refused('42703', `column ${table}.${name} does not exist`);
@@ -274,7 +282,11 @@ function shapeRows(table, rows, url) {
         const [, inner, innerColumns] = /^(\w+)\((.*)\)$/.exec(part) ?? [];
 
         if (inner) {
-          const own = db[inner].filter((other) => other.location_id === row.id);
+          // "holiday_hours.day=gte.2026-12-25"
+          const wanted = [...url.searchParams].filter(([name]) => name.startsWith(`${inner}.`));
+          const own = db[inner].filter((other) =>
+            other.location_id === row.id && wanted.every(([name, condition]) => matches(other, name.split('.')[1], condition))
+          );
           return [inner, own.map((other) => Object.fromEntries(innerColumns.split(',').map((name) => [name, other[name]])))];
         }
 
@@ -896,7 +908,7 @@ function answerTable({ body, json, request, response, url, userId }) {
       const row = makeRow(table, values);
       if (!canAdd(table, row, userId)) throw refuse();
       keepCode(null, row);
-      if (db[table].some((other) => other[keyOf(table)] === row[keyOf(table)])) {
+      if (db[table].some((other) => hasSameKey(table, row, other))) {
         log('SENT TWICE, refused', table);
         throw new Refused('23505', `duplicate key value violates unique constraint "${table}_pkey"`, 409);
       }
@@ -1064,6 +1076,29 @@ const FOR_TESTS = {
     });
     log('STAFF CHANGED HOME', brief(values));
     return {};
+  },
+
+  /**
+   * {"closed":[0,1,"12"],"open":{"13":["10:00","11:30"]}}: staff set the salon's
+   * holiday hours. A number is that many days from today, and a text is a day of
+   * next month. Answers with the first two closed days, written as the app does.
+   */
+  'holiday-hours': ({ closed = [], open = {} }) => {
+    const [year, month, today] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' })
+      .format(new Date()).split('-').map(Number);
+    const dateOf = (day) =>
+      new Date(typeof day === 'number' ? Date.UTC(year, month - 1, today + day) : Date.UTC(year, month, Number(day)));
+    const add = (day, hours) =>
+      db.holiday_hours.push(makeRow('holiday_hours', { day: dateOf(day).toISOString().slice(0, 10), location_id: SALON, ...hours }));
+
+    db.holiday_hours = [];
+    closed.forEach((day) => add(day, { is_closed: true }));
+    Object.entries(open).forEach(([day, [open_time, close_time]]) => add(day, { close_time, is_closed: false, open_time }));
+    log('STAFF SET HOLIDAY HOURS', brief({ closed, open }));
+
+    // "Fri, 25 Dec 2026 00:00:00 GMT"
+    const [first, last] = closed.map((day) => /^(\w+), 0?(\d+) (\w+)/.exec(dateOf(day).toUTCString()).slice(1));
+    return last ? { days: `${first.slice(0, first[2] === last[2] ? 2 : 3).join(' ')} – ${last.join(' ')}` } : {};
   },
 
   /** {"table":"locations"}: sends the news that the first row of a table changed. */

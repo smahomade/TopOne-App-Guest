@@ -1,0 +1,91 @@
+# Holiday hours from the staff app: on Home, on the salon's page, and in the
+# calendar, where a closed day can't be picked.
+appId: uk.co.topone.app
+name: Holiday hours
+---
+- runFlow: ../steps/start.yaml
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: holiday-hours
+      WITH: '{"closed": [0, 1, "12"], "open": {"13": ["10:00", "11:30"]}}'
+- runFlow: ../steps/open-home.yaml
+- scrollUntilVisible:
+    element: "Directions to the salon"
+    timeout: 180000
+# No day after "opens" when the next one could be a holiday itself
+- assertVisible: "Closed today(, opens .+ at 9:30am)?"
+- assertVisible: "Holiday hours"
+- assertVisible: "${output.days}.*"
+- takeScreenshot: 16-01-home
+
+- scrollUntilVisible:
+    element:
+      id: "home-salon"
+    direction: UP
+    timeout: 180000
+- tapOn:
+    id: "home-salon"
+- extendedWaitUntil:
+    visible: "Choose a salon"
+    timeout: 15000
+- tapOn:
+    id: "current-salon"
+- extendedWaitUntil:
+    visible: "Location Details"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Holiday hours"
+    timeout: 180000
+- repeat:
+    times: 4
+    while:
+      visible: "Scroll for more.*"
+    commands:
+      - scroll
+- assertVisible: "${output.days}: Closed.*"
+- takeScreenshot: 16-02-salon
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "Location Details"
+    timeout: 10000
+
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "What's on"
+    timeout: 15000
+- tapOn: "Services(, tab.*)?"
+- extendedWaitUntil:
+    visible: "Available Services"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "Add"
+      below: "Blow dry"
+    centerElement: true
+    timeout: 180000
+- tapOn:
+    text: "Add"
+    below: "Blow dry"
+- extendedWaitUntil:
+    visible: "1 service"
+    timeout: 10000
+- tapOn: "Choose dates"
+- extendedWaitUntil:
+    visible: "Choose preferred dates"
+    timeout: 10000
+- tapOn: "Next month"
+- tapOn: "12"
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible: "Tap a date to select it."
+- takeScreenshot: 16-03-closed-day
+# Open from ten until half past eleven, so the last booking is at eleven
+- tapOn: "13"
+- extendedWaitUntil:
+    visible: "11am"
+    timeout: 10000
+- assertVisible: "10am"
+- assertNotVisible: "9am"
+- assertNotVisible: "12pm"
+- takeScreenshot: 16-04-shorter-day

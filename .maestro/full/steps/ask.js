@@ -17,3 +17,7 @@ if (!answer.isFine) {
 if (answer.url) {
   output.url = answer.url;
 }
+
+if (answer.days) {
+  output.days = answer.days;
+}
