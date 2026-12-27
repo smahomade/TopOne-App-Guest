@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
 import type { LocationCard } from '@/lib/adminContent';
-import { getOpeningStatus } from '@/lib/openingHours';
+import { getComingHolidays, getOpeningStatus } from '@/lib/openingHours';
 
 type ContactButtonProps = {
   accessibilityLabel: string;
@@ -44,8 +44,9 @@ function getDialableNumber(phone: string | null): string | null {
 /** On Home, under the offers: whether the salon is open, and how to book or reach it. */
 const SalonContact = ({ location }: { location: LocationCard }) => {
   const [now, setNow] = useState(() => new Date());
-  const { address, addressLine1, addressLine2, country, name, openingTimes, phone, postcode } = location;
-  const openingStatus = getOpeningStatus(openingTimes, now);
+  const { address, addressLine1, addressLine2, country, holidays, name, openingTimes, phone, postcode } = location;
+  const openingStatus = getOpeningStatus(openingTimes, holidays, now);
+  const comingHolidays = getComingHolidays(holidays, now);
   const number = getDialableNumber(phone);
 
   // A page left open mustn't still say "open" after closing time.
@@ -91,6 +92,19 @@ const SalonContact = ({ location }: { location: LocationCard }) => {
       <Text className="font-display text-xl text-ink">{name}</Text>
       {address ? <Text className="mt-1 font-pregular text-sm text-muted">{address}</Text> : null}
       {openingStatus ? <Text className="mt-1 font-psemibold text-sm text-ink">{openingStatus}</Text> : null}
+
+      {comingHolidays.length > 0 ? (
+        <View className="mt-3 rounded-xl px-4 py-3" style={{ backgroundColor: '#EDE8E1', rowGap: 4 }}>
+          <Text className="font-psemibold text-sm text-ink">Holiday hours</Text>
+          {comingHolidays.map(({ days, hours }) => (
+            // The hours go underneath when large text leaves no room beside the days
+            <View key={days} accessible className="flex-row flex-wrap" style={{ columnGap: 12 }}>
+              <Text className="font-pregular text-sm text-ink">{days}</Text>
+              <Text className="font-psemibold text-sm text-ink" style={{ marginLeft: 'auto' }}>{hours}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {/* On a row of its own: three across don't fit on a small phone */}
       <View className="mt-4 flex-row">

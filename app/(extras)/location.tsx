@@ -34,6 +34,8 @@ const Location = () => {
       addressLine2: null,
       country: 'United Kingdom',
       email: null,
+      holidayHours: null,
+      holidays: [],
       id: 'fallback-richmond',
       imageUrl: null,
       isDefault: true,
@@ -392,6 +394,14 @@ const Location = () => {
                         <Text className="font-psemibold text-xs text-ink">Opening Hours</Text>
                         <Text className="mt-1 font-pregular text-sm leading-6 text-muted">{selectedLocation.openingHours}</Text>
                       </TutorialLabel>
+                    ) : null}
+
+                    {/* Not in the tutorial: under it, the label above goes off the top of a small phone */}
+                    {selectedLocation.holidayHours && !isTutorialRunning ? (
+                      <View>
+                        <Text className="font-psemibold text-xs text-ink">Holiday hours</Text>
+                        <Text className="mt-1 font-pregular text-sm leading-6 text-muted">{selectedLocation.holidayHours}</Text>
+                      </View>
                     ) : null}
                   </View>
                 </ScrollView>

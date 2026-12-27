@@ -13,7 +13,7 @@ import {
   type ServiceRole,
 } from '@/lib/adminContent';
 import { fetchOffers, findOffer, formatMoney, getOfferPrice, type Offer } from '@/lib/offers';
-import { formatTime, getBookingTimes, getSalonDate } from '@/lib/openingHours';
+import { formatTime, getBookingTimes } from '@/lib/openingHours';
 import {
   completeTutorialStep,
   endTutorial,
@@ -336,21 +336,17 @@ const Services = () => {
   const categoryNames = useMemo(() => Object.keys(servicesData), [servicesData]);
   const selectedServices = selectedCategory ? servicesData[selectedCategory] ?? [] : [];
   const calendarDays = useMemo(() => buildCalendarDays(visibleMonth), [visibleMonth]);
-  // The salon's today, which can be another day for a customer abroad
-  const now = new Date();
-  const todayValue = getSalonDate(now);
   const haveLocationsLoaded = locationResult.sourceTable !== null;
   const haveServicesLoaded = haveLocationsLoaded && (locations.length === 0 || servicesResult.sourceTable !== null);
   const hasLoadFailed = haveLocationsLoaded
     ? !haveServicesLoaded && servicesError !== null && !loading
     : locationsError !== null && !areLocationsLoading;
   const isServicesLoading = !hasLoadFailed && (!hasResolvedSavedLocation || !haveServicesLoaded || loading);
-  const closedWeekdays = useMemo(
-    () => new Set((activeLocation?.openingTimes ?? []).filter((entry) => entry.isClosed).map((entry) => entry.dayOfWeek)),
+  // None on a day that has passed, or when the salon is closed
+  const getTimes = useCallback(
+    (dateValue: string) => getBookingTimes(activeLocation?.openingTimes ?? [], activeLocation?.holidays ?? [], dateValue, new Date()),
     [activeLocation]
   );
-  const getTimes = (dateValue: string) => getBookingTimes(activeLocation?.openingTimes ?? [], dateValue, now);
-  const isTodayOver = getTimes(todayValue).length === 0;
   // The day showing its times: the last one tapped, unless it was taken off
   const openDate = lastPickedDate !== null && selectedBookingDates.includes(lastPickedDate)
     ? lastPickedDate
@@ -516,7 +512,10 @@ const Services = () => {
     return () => clearTimeout(timer);
   }, [categoryNames.length, isServicesLoading, tutorialStep]);
 
-  const practiceDay = useMemo(() => (isTutorialRunning ? getPracticeDay(closedWeekdays) : null), [closedWeekdays, isTutorialRunning]);
+  const practiceDay = useMemo(
+    () => (isTutorialRunning ? getPracticeDay((day) => getTimes(formatDateValue(day)).length > 0) : null),
+    [getTimes, isTutorialRunning]
+  );
   const practiceDayValue = practiceDay ? formatDateValue(practiceDay) : null;
 
   const selectionByService = useMemo(
@@ -1084,10 +1083,8 @@ const Services = () => {
                   }
 
                   const isSelected = selectedBookingDates.includes(day.dateValue);
-                  const isPastDate = day.dateValue < todayValue;
-                  const dayOfWeek = (new Date(`${day.dateValue}T00:00:00`).getDay() + 6) % 7;
-                  const isClosedForLocation = closedWeekdays.has(dayOfWeek);
-                  const isUnavailable = isPastDate || isClosedForLocation || (day.dateValue === todayValue && isTodayOver);
+                  // One already picked can always be taken off again
+                  const isUnavailable = !isSelected && getTimes(day.dateValue).length === 0;
 
                   return (
                     <View key={day.dateValue} style={{ width: '14.28%', alignItems: 'center' }}>
