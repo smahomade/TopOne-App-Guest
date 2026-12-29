@@ -7,8 +7,8 @@ import PhotoViewer from './PhotoViewer';
 
 const GAP = 10;
 
-/** At the bottom of Home: a row of the newest photos, opening full screen. */
-const LatestLooks = ({ photos }: { photos: GalleryImage[] }) => {
+/** At the bottom of Home: a row of photos, opening full screen. */
+const LatestLooks = ({ photos, title }: { photos: GalleryImage[]; title: string }) => {
   const { width: windowWidth } = useWindowDimensions();
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   // Two and a bit on a phone, so it's clear there are more to the side
@@ -21,7 +21,7 @@ const LatestLooks = ({ photos }: { photos: GalleryImage[] }) => {
   return (
     <View className="mt-6">
       <View className="flex-row items-center justify-between">
-        <Text className="ml-4 shrink font-display text-[22px] text-ink">Latest looks</Text>
+        <Text className="ml-4 shrink py-2 font-display text-[22px] text-ink">{title}</Text>
         <TouchableOpacity
           accessibilityLabel="See all photos"
           accessibilityRole="button"
@@ -33,6 +33,9 @@ const LatestLooks = ({ photos }: { photos: GalleryImage[] }) => {
       </View>
 
       <FlatList
+        // Different photos start again from the first: Android can be left past
+        // the end of a shorter row, where there's nothing to see.
+        key={photos.map(({ id }) => id).join()}
         data={photos}
         horizontal
         // The photos are large files, so only load the ones about to be seen

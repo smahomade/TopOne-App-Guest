@@ -1,4 +1,8 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
+
+import { supabase } from './supabase';
 
 // Supabase returns auth tokens in the URL fragment (implicit flow), which
 // expo-router's useLocalSearchParams does not read. Parse the fragment first
@@ -31,4 +35,77 @@ Linking.addEventListener('url', ({ url }) => {
 
 export async function getOpenedLink(): Promise<string | null> {
   return latestLink ?? (await Linking.getInitialURL());
+}
+
+const LAST_LINK_KEY = 'emailLinkThatOpenedTheApp';
+
+/**
+ * Whether an email's link has already opened the app once.
+ *
+ * Android remembers what an app was opened with. After it has closed the app to
+ * save memory, it hands over the same link again the next time somebody opens
+ * it. By then the link is out of date, and following it would sign them out.
+ */
+export async function hasOpenedAppBefore(url: string): Promise<boolean> {
+  const { accessToken } = extractTokens(url);
+
+  if (!accessToken) {
+    return false;
+  }
+
+  // The end of it is enough to know it again, and is no use to anybody
+  const mark = accessToken.slice(-24);
+
+  try {
+    if ((await AsyncStorage.getItem(LAST_LINK_KEY)) === mark) {
+      return true;
+    }
+
+    await AsyncStorage.setItem(LAST_LINK_KEY, mark);
+  } catch {
+    // Following a link twice is better than not at all
+  }
+
+  return false;
+}
+
+export type LinkTokens = { accessToken: string; refreshToken: string };
+
+const TRY_AGAIN_AFTER_MS = [500, 1000, 2000, 4000];
+
+/**
+ * Signs in with the tokens an email's link brought.
+ *
+ * A phone can lose the first request an app makes as it comes back from the
+ * email, and the link itself only works once. So as long as it's only the
+ * connection that fails, the same tokens are tried again.
+ */
+export async function signInFromLink(
+  { accessToken, refreshToken }: LinkTokens,
+  isStillWanted = () => true,
+): Promise<'signed in' | 'offline' | 'refused'> {
+  for (let tries = 0; ; tries += 1) {
+    const { data, error } = await supabase.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+    });
+
+    if (data.session) {
+      return 'signed in';
+    }
+
+    if (!error || !isAuthRetryableFetchError(error)) {
+      return 'refused';
+    }
+
+    if (tries === TRY_AGAIN_AFTER_MS.length) {
+      return 'offline';
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, TRY_AGAIN_AFTER_MS[tries]));
+
+    if (!isStillWanted()) {
+      return 'offline';
+    }
+  }
 }

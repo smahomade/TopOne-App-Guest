@@ -11,6 +11,7 @@ import InfoModal from '../../components/InfoModal'
 import { getErrorText } from '../../lib/errors'
 import { supabase } from '../../lib/supabase'
 import { releasePendingBooking } from '../../lib/pendingBooking'
+import { forgetPhone } from '../../lib/phoneNotifications'
 import { continueAfterSignIn, savePhoneNumber } from '../../lib/googleSignIn'
 import SalonLogo from '../../components/SalonLogo';
 
@@ -115,6 +116,7 @@ const AddPhone = () => {
     // A saved booking request stays saved for whoever signs in next.
     releasePendingBooking()
     await supabase.auth.signOut()
+    void forgetPhone()
 
     if (next === 'profile' && router.canGoBack()) {
       router.back()

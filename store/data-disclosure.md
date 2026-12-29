@@ -6,15 +6,17 @@ breach if it is wrong later).
 
 These answers were derived from the code: `sign-up.tsx`, `Account.tsx`,
 `book.tsx`, `lib/supabase.ts`, and (for Google sign-in, added 18 November
-2026) `lib/googleSignIn.ts` and `add-phone.tsx`. **Re-check them if you add
-Sign in with Apple, push notifications, analytics, or payments**: any of those
-changes the answers.
+2026) `lib/googleSignIn.ts` and `add-phone.tsx`, and (for phone notifications,
+added 25 December 2026) `lib/phoneNotifications.ts`. **Re-check them if you add
+Sign in with Apple, analytics, or payments**: any of those changes the answers.
 
 Key facts that drive every answer below:
 
 - No advertising SDKs, no analytics SDKs, no tracking.
 - No device location, camera, contacts, or photo access.
-- Data goes to Supabase (database/auth) and Resend (email) only.
+- Data goes to Supabase (database/auth) and Resend (email). Phone notifications
+  go out through Expo, Apple and Google (see
+  [Phone notifications](#phone-notifications) below).
 - Customers sign in with email and password, or with "Continue with Google"
   (see [Google sign-in](#google-sign-in) below). Both ask for the same data:
   Google users are asked for their phone number once, because Google doesn't
@@ -53,6 +55,21 @@ What it adds, and why the answers below barely change:
   offer Sign in with Apple (or an equivalent). See
   `docs/google-sign-in-setup.md`. Adding Apple changes these answers again.
 
+## Phone notifications
+
+What they add:
+
+- **The phone's notification address** (Expo's push token), saved with the
+  customer's account once they allow notifications. It's deleted when they sign
+  out or delete the account.
+- **A random ID from Google on Android.** Google's notification service gives one
+  to every phone that opens the app, guests included. That's why the answer on
+  Google's form is "required" even though allowing notifications is a choice.
+- **Nothing personal in the notification itself.** It says "The salon has
+  replied" and carries the conversation's ID, never a name or what was written.
+- Expo, Apple and Google only deliver it for us, which the stores don't count as
+  sharing.
+
 ---
 
 ## Google Play — Data safety form
@@ -77,6 +94,14 @@ What it adds, and why the answers below barely change:
 | Other in-app messages | Yes | No | Required | App functionality |
 
 *(Your enquiry threads — `messages` table.)*
+
+### Device or other IDs
+
+| Type | Collected | Shared | Required? | Purpose |
+| --- | --- | --- | --- | --- |
+| Device or other IDs | Yes | No | Required | App functionality |
+
+*(For phone notifications. The staff app needs this one too.)*
 
 ### App activity
 
@@ -116,6 +141,7 @@ For each type below, the answers are the same:
 | Contact Info | Phone Number |
 | User Content | Customer Support (your enquiry messages) |
 | Identifiers | User ID |
+| Identifiers | Device ID (for phone notifications) |
 
 **Do not tick:** Location, Contacts, Health, Financial Info, Browsing History,
 Search History, Purchases, Usage Data, Diagnostics, Advertising Data. None of

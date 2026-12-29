@@ -13,7 +13,7 @@ import {
   type ServiceRole,
 } from '@/lib/adminContent';
 import { fetchOffers, findOffer, formatMoney, getOfferPrice, type Offer } from '@/lib/offers';
-import { getBookingTimes, getSalonDate } from '@/lib/openingHours';
+import { formatTime, getBookingTimes } from '@/lib/openingHours';
 import {
   completeTutorialStep,
   endTutorial,
@@ -241,8 +241,9 @@ const Services = () => {
   const [showRolesModal, setShowRolesModal] = useState<boolean>(false);
   const [showDateModal, setShowDateModal] = useState<boolean>(false);
   const [selectedBookingDates, setSelectedBookingDates] = useState<string[]>([]);
-  // A day that isn't in here is any time that day.
-  const [preferredTimes, setPreferredTimes] = useState<Record<string, string>>({});
+  // Minutes since midnight, or null for any time that day. Not state: a time
+  // wheel changes it many times a second, and only the day itself shows it.
+  const preferredTimesRef = useRef<Record<string, number | null>>({});
   const [lastPickedDate, setLastPickedDate] = useState<string | null>(null);
   const [visibleMonth, setVisibleMonth] = useState<Date>(getMonthStart(new Date()));
   const [savedLocationId, setSavedLocationId] = useState<string | null>(null);
@@ -335,25 +336,36 @@ const Services = () => {
   const categoryNames = useMemo(() => Object.keys(servicesData), [servicesData]);
   const selectedServices = selectedCategory ? servicesData[selectedCategory] ?? [] : [];
   const calendarDays = useMemo(() => buildCalendarDays(visibleMonth), [visibleMonth]);
-  // The salon's today, which can be another day for a customer abroad
-  const now = new Date();
-  const todayValue = getSalonDate(now);
   const haveLocationsLoaded = locationResult.sourceTable !== null;
   const haveServicesLoaded = haveLocationsLoaded && (locations.length === 0 || servicesResult.sourceTable !== null);
   const hasLoadFailed = haveLocationsLoaded
     ? !haveServicesLoaded && servicesError !== null && !loading
     : locationsError !== null && !areLocationsLoading;
   const isServicesLoading = !hasLoadFailed && (!hasResolvedSavedLocation || !haveServicesLoaded || loading);
-  const closedWeekdays = useMemo(
-    () => new Set((activeLocation?.openingTimes ?? []).filter((entry) => entry.isClosed).map((entry) => entry.dayOfWeek)),
+  // None on a day that has passed, or when the salon is closed
+  const getTimes = useCallback(
+    (dateValue: string) => getBookingTimes(activeLocation?.openingTimes ?? [], activeLocation?.holidays ?? [], dateValue, new Date()),
     [activeLocation]
   );
-  const getTimes = (dateValue: string) => getBookingTimes(activeLocation?.openingTimes ?? [], dateValue, now);
-  const isTodayOver = getTimes(todayValue).length === 0;
   // The day showing its times: the last one tapped, unless it was taken off
   const openDate = lastPickedDate !== null && selectedBookingDates.includes(lastPickedDate)
     ? lastPickedDate
     : selectedBookingDates[selectedBookingDates.length - 1] ?? null;
+
+  const dateScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  // The tutorial scrolls it too
+  const attachDateScroll = useCallback((scroll: React.ComponentRef<typeof ScrollView> | null) => {
+    dateScrollRef.current = scroll;
+
+    return tutorialRef('dateScroll')(scroll);
+  }, []);
+
+  // A day opens its times under the calendar, which can be off the bottom
+  useEffect(() => {
+    if (openDate !== null) {
+      dateScrollRef.current?.scrollToEnd({ animated: true });
+    }
+  }, [openDate]);
 
   useFocusEffect(
     useCallback(() => {
@@ -446,7 +458,6 @@ const Services = () => {
       setShowRolesModal(false);
       setShowDateModal(false);
       setSelectedBookingDates([]);
-      setPreferredTimes({});
     };
     // Only when it starts and ends, so it keeps what was here at the start
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -501,10 +512,11 @@ const Services = () => {
     return () => clearTimeout(timer);
   }, [categoryNames.length, isServicesLoading, tutorialStep]);
 
-  const practiceDay = useMemo(() => (isTutorialRunning ? getPracticeDay(closedWeekdays) : null), [closedWeekdays, isTutorialRunning]);
+  const practiceDay = useMemo(
+    () => (isTutorialRunning ? getPracticeDay((day) => getTimes(formatDateValue(day)).length > 0) : null),
+    [getTimes, isTutorialRunning]
+  );
   const practiceDayValue = practiceDay ? formatDateValue(practiceDay) : null;
-  const practiceTimes = practiceDayValue ? getTimes(practiceDayValue) : [];
-  const practiceTime = practiceTimes[2] ?? practiceTimes[0];
 
   const selectionByService = useMemo(
     () => new Map(bookingSelections.map((selection) => [getServiceKey(selection.serviceCategory, selection.service), selection])),
@@ -645,7 +657,6 @@ const Services = () => {
     }
 
     setSelectedBookingDates([]);
-    setPreferredTimes({});
     setVisibleMonth(getMonthStart(practiceDay ?? new Date()));
     setShowDateModal(true);
 
@@ -655,12 +666,13 @@ const Services = () => {
       setTutorialText('day', {
         text: `Tap ${dayName} ${practiceDay.getDate()}. You can pick up to three days that suit you.`,
       });
-      setTutorialText('time', { text: `Tap ${practiceTime}.` });
       completeTutorialStep('dates');
     }
   };
 
   const handleToggleBookingDate = (dateValue: string) => {
+    // Picked again, it starts from any time again
+    preferredTimesRef.current[dateValue] = null;
     setLastPickedDate(dateValue);
     setSelectedBookingDates((currentDates) => {
       if (currentDates.includes(dateValue)) {
@@ -705,14 +717,17 @@ const Services = () => {
           )
         ),
         bookingDates: JSON.stringify(
-          selectedBookingDates.map((date) => `${date} ${preferredTimes[date] ?? 'any time'}`)
+          selectedBookingDates.map((date) => {
+            const time = preferredTimesRef.current[date] ?? null;
+
+            return `${date} ${time === null ? 'any time' : formatTime(time)}`;
+          })
         ),
       },
     });
     setShowDateModal(false);
     setBookingSelections([]);
     setSelectedBookingDates([]);
-    setPreferredTimes({});
   };
 
   // The services load by themselves once the salon has.
@@ -1003,7 +1018,7 @@ const Services = () => {
           <View className="flex-1 items-center justify-center bg-black/70 px-5">
             <View className="w-full rounded-2xl border border-line bg-card" style={{ maxHeight: '90%' }}>
               <ScrollView
-                ref={tutorialRef('dateScroll')}
+                ref={attachDateScroll}
                 contentContainerStyle={{ padding: 16 }}
                 keyboardShouldPersistTaps="handled"
                 scrollEnabled={!isTutorialRunning}
@@ -1068,10 +1083,8 @@ const Services = () => {
                   }
 
                   const isSelected = selectedBookingDates.includes(day.dateValue);
-                  const isPastDate = day.dateValue < todayValue;
-                  const dayOfWeek = (new Date(`${day.dateValue}T00:00:00`).getDay() + 6) % 7;
-                  const isClosedForLocation = closedWeekdays.has(dayOfWeek);
-                  const isUnavailable = isPastDate || isClosedForLocation || (day.dateValue === todayValue && isTodayOver);
+                  // One already picked can always be taken off again
+                  const isUnavailable = !isSelected && getTimes(day.dateValue).length === 0;
 
                   return (
                     <View key={day.dateValue} style={{ width: '14.28%', alignItems: 'center' }}>
@@ -1100,21 +1113,17 @@ const Services = () => {
 
               {selectedBookingDates.length > 0 ? (
                 <View className="mt-3">
-                  <Text className="font-psemibold text-xs text-muted">What time suits you?</Text>
+                  <Text className="font-psemibold text-xs text-muted">What time suits you? Slide to choose.</Text>
                   {selectedBookingDates.map((dateValue) => (
                     <DayTimes
                       key={dateValue}
                       dateLabel={formatDateLabel(dateValue)}
                       isOpen={dateValue === openDate}
                       onOpen={() => setLastPickedDate(dateValue)}
-                      onSelect={(time) =>
-                        setPreferredTimes(({ [dateValue]: _replaced, ...others }) =>
-                          time === null ? others : { ...others, [dateValue]: time }
-                        )
-                      }
-                      selected={preferredTimes[dateValue] ?? null}
+                      onSelect={(time) => {
+                        preferredTimesRef.current[dateValue] = time;
+                      }}
                       times={getTimes(dateValue)}
-                      tutorialTime={dateValue === practiceDayValue ? practiceTime : undefined}
                     />
                   ))}
                 </View>

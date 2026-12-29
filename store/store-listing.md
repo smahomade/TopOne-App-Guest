@@ -43,12 +43,12 @@ Browse the TopOne menu, request appointments and message the salon in one place.
 ```text
 TopOne Hair & Beauty is the official app for TopOne, the hair and beauty salon in London.
 
-Browse the full service menu, pick the services you want, choose the dates and time of day that suit you, and send your booking request straight to the salon. The team replies in the app to arrange your appointment.
+Browse the full service menu, pick the services you want, choose the dates and times that suit you, and send your booking request straight to the salon. The team replies in the app to arrange your appointment.
 
 What you can do:
 • See every service on the menu, with prices and how long each one takes
 • Put together a booking request with one or more services and your preferred dates
-• Message the salon and get replies in the app
+• Message the salon, and get a notification when it replies
 • See the salon's address and opening hours
 • Catch up on what's on: the latest offers and news from the salon
 • Browse the Collection, a gallery of recent looks by our stylists
@@ -70,13 +70,13 @@ landline as this app's support phone).
 | --- | --- | --- |
 | App icon | 512 × 512 PNG | `graphics/play-icon-512.png`, scaled down from `assets/icon.png` |
 | Feature graphic | 1024 × 500 PNG or JPG | `graphics/play-feature-1024x500.png`, the logo on the cream background |
-| Phone screenshots | 2 to 8, exactly 9:16, e.g. 1080 × 1920 (1080 × 2400 is refused) | `graphics/play-screenshots/`, six made from the real app. Home is left out because its offers have end dates |
+| Phone screenshots | 2 to 8, exactly 9:16, e.g. 1080 × 1920 (1080 × 2400 is refused) | `graphics/play-screenshots/`, six made from the real app. Home is left out because its offers have end dates. Android version 10 still has the half-hour buttons in the fourth: use `graphics/next-android-version/4-dates.png` once a version with the time wheel is out |
 
 Suggested screenshots, in order:
 
 1. Home, showing the What's on banner and the latest Collection
 2. Services menu with prices
-3. Choosing dates and time of day for a booking request
+3. Choosing dates and an exact time for a booking request
 4. Messages, showing a conversation with the salon
 5. Choose a salon, showing addresses and opening hours
 6. Collection gallery
@@ -140,12 +140,12 @@ Google sign-in, because the iPhone app is email-only for now.
 ```text
 TopOne Hair & Beauty is the official app for TopOne, the hair and beauty salon in Richmond, London.
 
-Browse the full service menu, pick the services you want, choose the dates and time of day that suit you, and send your booking request straight to the salon. The team replies in the app to arrange your appointment.
+Browse the full service menu, pick the services you want, choose the dates and times that suit you, and send your booking request straight to the salon. The team replies in the app to arrange your appointment.
 
 What you can do:
 • See every service on the menu, with prices and how long each one takes
 • Put together a booking request with one or more services and your preferred dates
-• Message the salon and get replies in the app
+• Message the salon, and get a notification when it replies
 • See the salon's address and opening hours
 • Catch up on what's on: the latest offers and news from the salon
 • Browse the Collection, a gallery of recent looks by our stylists
@@ -218,7 +218,7 @@ TopOne Hair & Beauty is the booking app for a hair and beauty salon in London.
 
 You can browse the app as a guest. To try booking requests and messages, sign in with the test account above.
 
-How booking works: choose services on the Services tab, pick preferred dates and a time of day, and send the request. Salon staff reply in the Messages tab. The app does not take payments.
+How booking works: choose services on the Services tab, pick preferred dates and times, and send the request. Salon staff reply in the Messages tab. The app does not take payments.
 
 Account deletion: Profile → Delete Account.
 ```

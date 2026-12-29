@@ -1,9 +1,10 @@
-import { View, Text, Image, type ColorValue, type ImageSourcePropType } from 'react-native'
+import { View, Text, Image, Platform, type ColorValue, type ImageSourcePropType } from 'react-native'
 import { Tabs } from 'expo-router'
 import { icons } from '../../constants';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import TutorialPopUps from '@/components/TutorialPopUps';
+import { useSavedPhone } from '@/hooks/usePhoneNotifications';
 import { useRequirePhoneNumber } from '@/hooks/useRequirePhoneNumber';
 import { useUnreadCount } from '@/hooks/useUnreadCount';
 import { tutorialRef } from '@/lib/tutorial';
@@ -70,6 +71,8 @@ const TabsLayout = () => {
   // No way into booking or messages without a phone number: the salon needs
   // it to confirm a booking request.
   useRequirePhoneNumber('replace');
+
+  useSavedPhone();
 
   const unread = useUnreadCount();
 
@@ -152,7 +155,8 @@ const TabsLayout = () => {
             options={{
                 title: 'Messages',
                 headerShown: false,
-                tabBarAccessibilityLabel: unread > 0 ? `Messages, tab, ${unread} unread` : undefined,
+                // Without a label to replace it, Android would go on reading out the last number.
+                tabBarAccessibilityLabel: unread > 0 ? `Messages, tab, ${unread} unread` : Platform.select({ android: 'Messages' }),
                 tabBarIcon: ({ color,focused }) => (
                     <TabIcon 
                         icon={icons.bookmark}

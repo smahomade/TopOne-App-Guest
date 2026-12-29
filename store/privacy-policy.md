@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated: 24 December 2026**
+**Last updated: 25 December 2026**
 
 This policy explains what the TopOne app collects, why, and what you can do
 about it.
@@ -29,6 +29,7 @@ When you create an account and use the app:
 | Phone number | Contacting you about your appointment |
 | Enquiry and message content | Answering the enquiries you send us |
 | Enquiry history and timestamps | Managing your bookings |
+| Your phone's notification address, if you allow notifications | Telling you when the salon replies |
 
 If you choose **Continue with Google** instead of an email and password,
 Google tells us your name, email address and Google account ID, plus a link to
@@ -41,7 +42,9 @@ We do **not** collect your device location, contacts, photos, or camera. We do
 profiles.
 
 You can browse the app as a guest without an account. In that case we collect
-none of the above.
+none of the above. On Android phones, Google's notification service gives the
+app a random ID when it first opens. We don't use it unless you allow
+notifications.
 
 ## Legal basis (UK GDPR)
 
@@ -60,6 +63,11 @@ service for us:
   emailing your booking requests to the salon. This involves your email
   address, name and booking requests being processed **outside the UK (United
   States)** under the safeguards in their data processing terms.
+- **Expo, Apple and Google** — delivering notifications to your phone, if you
+  allow them. This involves your phone's notification address being processed
+  **outside the UK (including the United States)**. A notification only says that
+  the salon has replied. It never includes your name or what the message says.
+
 These providers act on our instructions.
 
 Salon staff read and reply to your enquiries in the app, so they can see your
@@ -73,6 +81,9 @@ send anything to Phorest automatically.
 We keep your account data until you delete your account. Deleting your account
 removes your profile, contact details, and enquiry history from the app
 immediately and permanently.
+
+We keep your phone's notification address until you sign out or delete your
+account. You can turn notifications off at any time in your phone's settings.
 
 Once an enquiry has been closed by the salon, it is kept for **14 days** and
 then automatically deleted, along with the messages in it. The app shows you a

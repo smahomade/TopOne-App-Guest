@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { useSession } from '@/hooks/useSession';
+import { showUnreadOnIcon } from '@/lib/phoneNotifications';
 import { supabase } from '@/lib/supabase';
 
 const listeners = new Set<() => void>();
@@ -13,7 +14,8 @@ export function refreshUnreadCount() {
 
 /**
  * How many of the salon's replies the customer hasn't opened yet, for the
- * Messages tab. Kept up to date while the app is open; 0 for a guest.
+ * Messages tab and the app's icon. Kept up to date while the app is open; 0 for
+ * a guest.
  */
 export function useUnreadCount(): number {
   const { session } = useSession();
@@ -43,6 +45,7 @@ export function useUnreadCount(): number {
       // Without a connection, the last number stays.
       if (!error && turn === latest) {
         setUnread({ count: count ?? 0, userId });
+        void showUnreadOnIcon(count ?? 0);
       }
     };
     // Several changes often come at once, such as a few replies being marked

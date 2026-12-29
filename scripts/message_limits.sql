@@ -85,6 +85,18 @@ begin
     return new;
   end if;
 
+  -- Staff reply to whoever wrote last, so nobody may write in another
+  -- customer's conversation, even if they somehow know its ID.
+  if exists (
+    select 1
+    from public.messages
+    where conversation_id = new.conversation_id
+      and user_id <> customer
+  ) then
+    raise exception 'This conversation belongs to another account. Please start a new one, or phone the salon on %.', salon_phone
+      using errcode = 'P0001';
+  end if;
+
   if char_length(new.content) > max_characters then
     raise exception 'This message is too long to send. Please keep it under % characters, or phone the salon on %.',
       to_char(max_characters, 'FM999,999'), salon_phone

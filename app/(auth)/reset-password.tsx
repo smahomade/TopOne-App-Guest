@@ -10,9 +10,9 @@ import CustomButton from '../../components/CustomButton';
 import HelpButton from '../../components/HelpButton';
 import PasswordStrengthMeter from '../../components/PasswordStrengthMeter';
 import { images } from '../../constants';
-import { getErrorText } from '../../lib/errors';
+import { getErrorText, NO_CONNECTION_TEXT } from '../../lib/errors';
 import { supabase } from '../../lib/supabase';
-import { extractTokens, getOpenedLink } from '../../lib/authLinks';
+import { extractTokens, getOpenedLink, signInFromLink, type LinkTokens } from '../../lib/authLinks';
 import SalonLogo from '../../components/SalonLogo';
 
 const rules = [
@@ -26,52 +26,41 @@ const getScore = (value: string): number => {
   return rules.filter(r => r(value)).length;
 };
 
+const showBadLink = () => {
+  Alert.alert("This link didn't work", 'It may have expired or already been used. We can email you a new one.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Get a new link', onPress: () => router.replace('/forgot-password') },
+  ]);
+};
+
 const ResetPassword = () => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showRequiredErrors, setShowRequiredErrors] = useState(false);
-  const [recoveryReady, setRecoveryReady] = useState(false);
+  const [tokens, setTokens] = useState<LinkTokens | null>(null);
 
   useEffect(() => {
-    let mounted = true;
+    let hasGoodLink = false;
 
-    const applyRecoverySession = async (url: string | null) => {
-      if (!url) {
-        return;
-      }
+    const readLink = (url: string | null) => {
+      const { accessToken, refreshToken, type, error, errorCode } = extractTokens(url ?? '');
 
-      const { accessToken, refreshToken, type } = extractTokens(url);
-
-      if (!accessToken || !refreshToken || type !== 'recovery') {
-        return;
-      }
-
-      const { error } = await supabase.auth.setSession({
-        access_token: accessToken,
-        refresh_token: refreshToken,
-      });
-
-      if (error) {
-        Alert.alert('Reset link error', getErrorText(error, 'Please ask for a new link.'));
-        return;
-      }
-
-      if (mounted) {
-        setRecoveryReady(true);
+      if (accessToken && refreshToken && type === 'recovery') {
+        hasGoodLink = true;
+        setTokens({ accessToken, refreshToken });
+      } else if ((error || errorCode) && !hasGoodLink) {
+        // Browsers can open a link a second time by themselves, and then it says
+        // it has been used. What it brought the first time still works.
+        showBadLink();
       }
     };
 
-    void getOpenedLink().then(applyRecoverySession);
+    void getOpenedLink().then(readLink);
 
-    const subscription = Linking.addEventListener('url', ({ url }) => {
-      void applyRecoverySession(url);
-    });
+    const subscription = Linking.addEventListener('url', ({ url }) => readLink(url));
 
-    return () => {
-      mounted = false;
-      subscription.remove();
-    };
+    return () => subscription.remove();
   }, []);
 
   const passwordMissing = password.length === 0;
@@ -95,13 +84,28 @@ const ResetPassword = () => {
       return;
     }
 
-    if (!recoveryReady) {
+    if (!tokens) {
       Alert.alert('Recovery link required', 'Open this screen from the password reset email link before setting a new password.');
       return;
     }
 
     setShowRequiredErrors(false);
     setIsSubmitting(true);
+
+    // Only someone signed in can choose a password, and the link does that.
+    const result = await signInFromLink(tokens);
+
+    if (result !== 'signed in') {
+      setIsSubmitting(false);
+
+      if (result === 'offline') {
+        Alert.alert('Password update failed', NO_CONNECTION_TEXT);
+      } else {
+        showBadLink();
+      }
+
+      return;
+    }
 
     const { error } = await supabase.auth.updateUser({ password });
 

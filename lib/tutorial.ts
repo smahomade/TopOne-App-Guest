@@ -128,9 +128,13 @@ export function tutorialBlocksBack(): boolean {
   return true;
 }
 
-/** Ends it and goes back to Home, with the closing card if they got to the end. */
-export function endTutorial(isFinished: boolean) {
+/**
+ * Ends it and goes back to Home, with the closing card if they got to the end.
+ * With `openNext` it goes there instead, also when the tutorial wasn't running.
+ */
+export function endTutorial(isFinished: boolean, openNext?: () => void) {
   if (!getIsRunning()) {
+    openNext?.();
     return;
   }
 
@@ -141,7 +145,9 @@ export function endTutorial(isFinished: boolean) {
   // The pages close their pop-ups first: iOS can drop a page change made while
   // one is still closing.
   setTimeout(() => {
-    if (!isOnSalonPage) {
+    if (openNext) {
+      openNext();
+    } else if (!isOnSalonPage) {
       router.navigate('/home');
     } else if (router.canGoBack()) {
       router.back();
@@ -157,15 +163,15 @@ export function closeTutorial() {
 
 /**
  * The day the tutorial asks for: at least three days ahead, as some offers need
- * a patch test 48 hours before. `closedWeekdays` counts from Monday as 0.
+ * a patch test 48 hours before.
  */
-export function getPracticeDay(closedWeekdays: Set<number>): Date {
+export function getPracticeDay(isOpen: (day: Date) => boolean): Date {
   const now = new Date();
 
   for (let daysAhead = 3; daysAhead < 21; daysAhead += 1) {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead);
 
-    if (!isHoliday(day.getMonth() + 1, day.getDate()) && !closedWeekdays.has((day.getDay() + 6) % 7)) {
+    if (!isHoliday(day.getMonth() + 1, day.getDate()) && isOpen(day)) {
       return day;
     }
   }

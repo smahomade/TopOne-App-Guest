@@ -12,11 +12,13 @@ import PhoneField, { isFullPhoneNumber } from '../components/PhoneField';
 import InfoModal from '../components/InfoModal';
 import ConfirmModal from '../components/ConfirmModal';
 import LoadProblem from '../components/LoadProblem';
+import NotificationsRow from '../components/NotificationsRow';
 import PrivacyLink from '../components/PrivacyLink';
 import { images } from '../constants';
 import { useRetryOnReturn } from '../hooks/useRetryOnReturn';
 import { getErrorText } from '../lib/errors';
 import { askForMissingDetails } from '../lib/missingDetails';
+import { forgetPhone } from '../lib/phoneNotifications';
 import SalonLogo from './SalonLogo';
 
 // Replaces the @rneui/themed Button, which doesn't support the safe-area version Expo SDK 58 needs.
@@ -137,6 +139,7 @@ export default function Account({ session }: { session: Session }) {
       return;
     }
 
+    void forgetPhone();
     router.replace('/');
   }
 
@@ -152,6 +155,7 @@ export default function Account({ session }: { session: Session }) {
 
       // The user row is gone, so this only clears the local session.
       await supabase.auth.signOut();
+      void forgetPhone();
       setDeleteStep('none');
       router.replace('/');
     } catch (error) {
@@ -269,6 +273,8 @@ export default function Account({ session }: { session: Session }) {
       </View>
       </>
       )}
+
+      <NotificationsRow containerStyles="mb-4 mt-2" userId={userId} />
 
       <View style={styles.verticallySpaced}>
       <Button

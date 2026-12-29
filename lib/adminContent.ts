@@ -1,4 +1,6 @@
 import { CENTRED, type Cover } from '@/lib/cover';
+import { groupHolidays, readHolidays, type Holiday, type HolidayRow } from '@/lib/holidayHours';
+import { getSalonDate } from '@/lib/openingHours';
 import { supabase } from '@/lib/supabase';
 
 type Row = Record<string, unknown>;
@@ -45,6 +47,9 @@ export type LocationCard = {
   addressLine2: string | null;
   country: string | null;
   email: string | null;
+  // From today on, as text and day by day, like the usual week's hours below
+  holidayHours: string | null;
+  holidays: Holiday[];
   id: string;
   imageUrl: string | null;
   isDefault: boolean;
@@ -73,8 +78,6 @@ export const HOME_CONTENT_TABLES = ['home_banners', 'banners', 'home_cards'];
 export const GALLERY_CONTENT_TABLES = ['collections'];
 export const LOCATION_CONTENT_TABLES = ['locations', 'opening_times'];
 export const SERVICES_CONTENT_TABLES = ['services'];
-
-const LATEST_LOOKS = 10;
 
 type OpeningTimeRow = {
   close_time?: string | null;
@@ -254,6 +257,16 @@ function formatOpeningHours(openingTimes: OpeningTimeRow[] | null | undefined) {
   return lines.length > 0 ? lines.join('\n') : null;
 }
 
+function formatHolidayHours(holidays: Holiday[]) {
+  const lines = groupHolidays(holidays).map(({ days, holidays: [{ closeTime, isClosed, openTime }] }) => {
+    const hours = isClosed ? 'Closed' : `${formatTimeValue(openTime)} - ${formatTimeValue(closeTime)}`;
+
+    return `${days}: ${hours}`;
+  });
+
+  return lines.length > 0 ? lines.join('\n') : null;
+}
+
 function mapOpeningTimes(openingTimes: OpeningTimeRow[] | null | undefined): OpeningTime[] {
   if (!Array.isArray(openingTimes)) {
     return [];
@@ -385,28 +398,6 @@ export async function fetchGalleryImages(): Promise<LiveContentResult<GalleryIma
   });
 }
 
-/** The newest photos in the collection, for Home. */
-export async function fetchLatestLooks(): Promise<GalleryImage[]> {
-  const { data: images } = await fetchGalleryImages();
-  const looks = new Set<string>();
-
-  return images
-    // Photos added on the same day stay in the Collection page's order.
-    .sort((leftImage, rightImage) => rightImage.addedOn.localeCompare(leftImage.addedOn))
-    // The website's photos of one person from several sides have nearly the same
-    // name, as in "Short-Bob-model.jpg" and "Short-bob-modell-2.jpg", and one of
-    // each is enough here. Photos staff add are named after the time instead.
-    .filter(({ imageUrl }) => {
-      const fileName = imageUrl.split('/').pop() ?? '';
-      const look = /\d{4}/.test(fileName) ? fileName : fileName.toLowerCase().replace(/[^a-z]/g, '').slice(0, 12);
-      const isNew = !looks.has(look);
-      looks.add(look);
-
-      return isNew;
-    })
-    .slice(0, LATEST_LOOKS);
-}
-
 export async function fetchLocations(): Promise<LiveContentResult<LocationCard[]>> {
   const { data: locationData, error: locationError } = await supabase
     .from('locations')
@@ -423,8 +414,10 @@ export async function fetchLocations(): Promise<LiveContentResult<LocationCard[]
       sort_order,
       created_at,
       opening_hours,
-      opening_times(day_of_week, open_time, close_time, is_closed)
+      opening_times(day_of_week, open_time, close_time, is_closed),
+      holiday_hours(day, open_time, close_time, is_closed)
     `)
+    .gte('holiday_hours.day', getSalonDate(new Date()))
     .order('sort_order', { ascending: true });
 
   if (!locationError) {
@@ -441,6 +434,7 @@ export async function fetchLocations(): Promise<LiveContentResult<LocationCard[]
         const openingTimes = mapOpeningTimes((row.opening_times as OpeningTimeRow[] | null | undefined) ?? null);
         const openingHours = formatOpeningHours((row.opening_times as OpeningTimeRow[] | null | undefined) ?? null)
           ?? getString(row, ['opening_hours', 'openingHours', 'hours']);
+        const holidays = readHolidays(row.holiday_hours as HolidayRow[]);
 
         if (name.length === 0 && address.length === 0) {
           return null;
@@ -452,6 +446,8 @@ export async function fetchLocations(): Promise<LiveContentResult<LocationCard[]
           addressLine2,
           country,
           email,
+          holidayHours: formatHolidayHours(holidays),
+          holidays,
           id: getIdentifier(row),
           imageUrl: getString(row, ['image_url', 'imageUrl', 'thumbnail_url', 'thumbnailUrl', 'banner_url', 'bannerUrl']),
           isDefault: getBoolean(row, ['is_default', 'isDefault'], false),
@@ -495,6 +491,8 @@ export async function fetchLocations(): Promise<LiveContentResult<LocationCard[]
       addressLine2,
       country,
       email,
+      holidayHours: null,
+      holidays: [],
       id: getIdentifier(row),
       imageUrl: getString(row, ['image_url', 'imageUrl', 'thumbnail_url', 'thumbnailUrl', 'banner_url', 'bannerUrl']),
       isDefault: getBoolean(row, ['is_default', 'isDefault'], false),
