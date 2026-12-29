@@ -1,0 +1,59 @@
+# The link in the sign-up email, pressed the way people do it: the app is in the
+# background, and the link goes through the browser first.
+appId: uk.co.topone.app
+name: The link in the sign-up email
+---
+- runFlow: ../steps/start.yaml
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: signs-up
+      WITH: '{"email": "new@example.com"}'
+- pressKey: Home
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: link
+      WITH: '{"to": "new@example.com"}'
+- openLink: ${output.url}
+# Safari asks: Open this page in "TopOne"? The first time, it may show a page
+# about itself before that
+- repeat:
+    times: 20
+    while:
+      notVisible: "Open"
+    commands:
+      - runFlow:
+          when:
+            visible: "Continue"
+          commands:
+            - tapOn: "Continue"
+- takeScreenshot: 17-01-safari
+- tapOn: "Open"
+- extendedWaitUntil:
+    visible: "No thanks"
+    timeout: 60000
+- takeScreenshot: 17-02-signed-in
+- tapOn: "No thanks"
+- tapOn: "Profile(, tab.*)?"
+- extendedWaitUntil:
+    visible: "new@example.com|Email, new@example.com"
+    timeout: 30000
+- takeScreenshot: 17-03-their-account
+
+# A browser can open it again by itself. That's no problem for someone it
+# already signed in
+- pressKey: Home
+- runFlow:
+    file: ../steps/open-link.yaml
+    env:
+      EMAIL: new@example.com
+- extendedWaitUntil:
+    visible: "What's on"
+    timeout: 30000
+- assertNotVisible: "This link didn't work"
+- takeScreenshot: 17-04-opened-again
+- tapOn: "Profile(, tab.*)?"
+- extendedWaitUntil:
+    visible: "new@example.com|Email, new@example.com"
+    timeout: 30000

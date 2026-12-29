@@ -24,7 +24,7 @@ permissions:
 
 env:
   # The run of iphone-full-test.yml that made the app
-  APP_FROM: "51811343542"
+  APP_FROM: "52164809716"
 
 jobs:
   test:
@@ -35,12 +35,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - iphone: iPhone SE (3rd generation)
-            part: guest-booking
-            tests: 1
+          # The app before the email link was fixed: both should fail here
           - iphone: iPhone 12 Pro
-            part: sign-up
-            tests: 6
+            part: before-the-fix
+            tests: 17 18
     steps:
       - uses: actions/checkout@v5
 

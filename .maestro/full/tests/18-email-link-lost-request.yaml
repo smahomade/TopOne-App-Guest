@@ -1,0 +1,68 @@
+# An iPhone can lose the first thing the app asks for as it comes back from the
+# email, and the link only works once. The app keeps trying, so nobody notices.
+appId: uk.co.topone.app
+name: The email link with a lost request
+---
+# With the app in the background
+- runFlow: ../steps/start.yaml
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: signs-up
+      WITH: '{"email": "one@example.com"}'
+- pressKey: Home
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: mode
+      WITH: '{"downFor": 2000}'
+- runFlow:
+    file: ../steps/open-link.yaml
+    env:
+      EMAIL: one@example.com
+- extendedWaitUntil:
+    visible: "No thanks"
+    timeout: 60000
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect-lost
+      WITH: '{"path": "/auth/v1/user"}'
+- takeScreenshot: 18-01-signed-in
+- tapOn: "No thanks"
+- tapOn: "Profile(, tab.*)?"
+- extendedWaitUntil:
+    visible: "one@example.com|Email, one@example.com"
+    timeout: 30000
+
+# With the app closed
+- runFlow: ../steps/start.yaml
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: signs-up
+      WITH: '{"email": "two@example.com"}'
+- stopApp
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: mode
+      WITH: '{"downFor": 4000}'
+- runFlow:
+    file: ../steps/open-link.yaml
+    env:
+      EMAIL: two@example.com
+- extendedWaitUntil:
+    visible: "No thanks"
+    timeout: 60000
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: expect-lost
+      WITH: '{"path": "/auth/v1/user"}'
+- takeScreenshot: 18-02-signed-in
+- tapOn: "No thanks"
+- tapOn: "Profile(, tab.*)?"
+- extendedWaitUntil:
+    visible: "two@example.com|Email, two@example.com"
+    timeout: 30000

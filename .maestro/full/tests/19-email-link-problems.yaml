@@ -1,0 +1,96 @@
+# What the app says when the link in an email can't sign them in: there's no
+# internet, the link was used before, or it came without its details.
+appId: uk.co.topone.app
+name: When the email link does not work
+---
+- runFlow: ../steps/start.yaml
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: signs-up
+      WITH: '{"email": "sam@example.com"}'
+- pressKey: Home
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: mode
+      WITH: '{"down": true}'
+- runFlow:
+    file: ../steps/open-link.yaml
+    env:
+      EMAIL: sam@example.com
+- extendedWaitUntil:
+    visible: "Your email is confirmed, but we couldn't sign you in.*"
+    timeout: 60000
+- takeScreenshot: 19-01-no-internet
+- tapOn: "Try again"
+- extendedWaitUntil:
+    visible: "Confirming your email.*"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "Your email is confirmed, but we couldn't sign you in.*"
+    timeout: 60000
+- runScript:
+    file: ../steps/ask.js
+    env:
+      DO: mode
+      WITH: '{}'
+- tapOn: "Try again"
+- extendedWaitUntil:
+    visible: "No thanks"
+    timeout: 30000
+- takeScreenshot: 19-02-signed-in
+
+# The same link again, on a phone where nobody is signed in
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Book Appointment"
+    timeout: 120000
+- pressKey: Home
+- runFlow:
+    file: ../steps/open-link.yaml
+    env:
+      EMAIL: sam@example.com
+- extendedWaitUntil:
+    visible: "This link didn't work"
+    timeout: 60000
+- takeScreenshot: 19-03-used
+- tapOn: "Sign In"
+- extendedWaitUntil:
+    visible: "Log in to Top One"
+    timeout: 30000
+
+# A link that lost its details on the way
+- pressKey: Home
+- openLink: topone://confirm
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Your email should be confirmed now.*"
+    timeout: 30000
+- takeScreenshot: 19-04-no-details
+- tapOn: "Sign In"
+- extendedWaitUntil:
+    visible: "Log in to Top One"
+    timeout: 30000
+
+# A used link for a new password
+- pressKey: Home
+- openLink: "topone://reset-password#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired"
+- runFlow:
+    when:
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "This link didn't work"
+    timeout: 30000
+- takeScreenshot: 19-05-used-reset-link
+- tapOn: "Get a new link"
+- extendedWaitUntil:
+    visible: "Reset your password"
+    timeout: 30000

@@ -730,10 +730,12 @@ function reset() {
 
 // How the tests make things go wrong:
 //   down: true            no connection at all
+//   downFor: 2000         no connection from the app's next request until that many milliseconds later
 //   noLive: true          live updates don't connect
 //   fail: ['messages:POST']   that request fails, the rest work
 //   loseAnswer: 'messages:POST'   it's saved, but the app never hears so (once)
 let mode = {};
+let lostRequests = [];
 
 const brief = (values) =>
   JSON.stringify(values, (name, value) => (typeof value === 'string' && value.length > 90 ? `${value.slice(0, 90)}…` : value));
@@ -1038,8 +1040,25 @@ const FOR_TESTS = {
   /** {"down":true}: see `mode` above. {} puts everything right again. */
   mode: (wanted) => {
     mode = wanted;
+    lostRequests = [];
     log('TEST', brief(wanted));
     if (mode.down || mode.noLive) cutLive();
+    return {};
+  },
+
+  /** {"path":"/auth/v1/user"}: the last {"downFor"} or {"down"} really lost that, or the test proves nothing. */
+  'expect-lost': ({ path }) => {
+    if (!lostRequests.some((url) => url.startsWith(path))) {
+      throw new Error(`${path} wasn't lost, only: ${lostRequests.join(', ') || 'nothing'}`);
+    }
+    return {};
+  },
+
+  /** {"email":"new@example.com"}: someone signs up, and is sent the link to confirm their email. */
+  'signs-up': ({ email }) => {
+    addUser(email, 'Practice1!', { first_name: 'New', last_name: 'Person', phone_number: '+447700900307' }, false);
+    log('SIGNED UP', email);
+    sendEmail(email, 'signup', 'topone://confirm');
     return {};
   },
 
@@ -1235,7 +1254,16 @@ const server = http.createServer((request, response) => {
 
     if (isWatching) log('  asked', request.method, decodeURIComponent(url.pathname + url.search).slice(0, 120));
 
+    if (mode.downFor) {
+      setTimeout(() => {
+        mode = {};
+        log('TEST The connection is back. Lost:', lostRequests.join(', '));
+      }, mode.downFor);
+      mode = { down: true };
+    }
+
     if (mode.down) {
+      lostRequests.push(request.url);
       request.socket.destroy();
       return;
     }
