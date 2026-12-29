@@ -2,8 +2,8 @@
 -- add them from their Home page, and they replace that weekday's usual hours in
 -- opening_times. The apps read them in lib/holidayHours.ts.
 --
--- Not on the live project yet. It has to be there before a version of the
--- customer app that reads it, or that version can't load the salon's hours.
+-- On the live project since 27 December 2026, as the migration holiday_hours.
+-- A customer app that reads it can't load the salon's hours without it.
 --
 -- Safe to re-run.
 
