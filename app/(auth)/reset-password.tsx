@@ -41,14 +41,18 @@ const ResetPassword = () => {
   const [tokens, setTokens] = useState<LinkTokens | null>(null);
 
   useEffect(() => {
+    let hasGoodLink = false;
+
     const readLink = (url: string | null) => {
       const { accessToken, refreshToken, type, error, errorCode } = extractTokens(url ?? '');
 
-      if (error || errorCode) {
-        setTokens(null);
-        showBadLink();
-      } else if (accessToken && refreshToken && type === 'recovery') {
+      if (accessToken && refreshToken && type === 'recovery') {
+        hasGoodLink = true;
         setTokens({ accessToken, refreshToken });
+      } else if ((error || errorCode) && !hasGoodLink) {
+        // Browsers can open a link a second time by themselves, and then it says
+        // it has been used. What it brought the first time still works.
+        showBadLink();
       }
     };
 

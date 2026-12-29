@@ -6,6 +6,7 @@ import { router } from 'expo-router'
 import { useRetryOnReturn } from '../hooks/useRetryOnReturn'
 import { extractTokens, getOpenedLink, signInFromLink, type LinkTokens } from '../lib/authLinks'
 import { hasPendingBooking } from '../lib/pendingBooking'
+import { supabase } from '../lib/supabase'
 import CustomButton from '../components/CustomButton'
 
 // Longer than this looks stuck. The answer is still used if it comes later.
@@ -30,23 +31,53 @@ const PROBLEMS = {
   },
 }
 
+// A request put together before signing up is sent from Messages.
+const findNextPage = async () => ((await hasPendingBooking()) ? '/book' : '/home')
+
+const isSignedIn = () =>
+  supabase.auth.getSession().then(
+    ({ data }) => data.session !== null,
+    () => false,
+  )
+
 export default function Confirm() {
   const [tokens, setTokens] = useState<LinkTokens | null>(null)
   const [problem, setProblem] = useState<keyof typeof PROBLEMS | null>(null)
 
   useEffect(() => {
-    let hasAnswer = false
+    let isHere = true
+    let hasGoodLink = false
+
+    // Browsers can open a link a second time by themselves, and then it says it
+    // has been used. That's no problem for someone the first time signed in.
+    const explain = async (found: keyof typeof PROBLEMS) => {
+      const nextPage = (await isSignedIn()) ? await findNextPage() : null
+
+      if (!isHere || hasGoodLink) {
+        return
+      }
+
+      if (nextPage) {
+        router.replace(nextPage)
+      } else {
+        setProblem(found)
+      }
+    }
+
+    // Nothing usable arrived - explain rather than spin forever.
+    const timeout = setTimeout(() => void explain('notSignedIn'), 5000)
 
     const readLink = (url: string | null) => {
       const { accessToken, refreshToken, error, errorCode } = extractTokens(url ?? '')
 
-      if (error || errorCode) {
-        hasAnswer = true
-        setProblem('badLink')
-      } else if (accessToken && refreshToken) {
-        hasAnswer = true
+      if (accessToken && refreshToken) {
+        clearTimeout(timeout)
+        hasGoodLink = true
         setProblem(null)
         setTokens({ accessToken, refreshToken })
+      } else if (error || errorCode) {
+        clearTimeout(timeout)
+        void explain('badLink')
       }
     }
 
@@ -55,14 +86,8 @@ export default function Confirm() {
 
     const subscription = Linking.addEventListener('url', ({ url }) => readLink(url))
 
-    // Nothing usable arrived - explain rather than spin forever.
-    const timeout = setTimeout(() => {
-      if (!hasAnswer) {
-        setProblem('notSignedIn')
-      }
-    }, 5000)
-
     return () => {
+      isHere = false
       clearTimeout(timeout)
       subscription.remove()
     }
@@ -77,8 +102,7 @@ export default function Confirm() {
     const timer = setTimeout(() => setProblem('offline'), GIVE_UP_AFTER_MS)
 
     void signInFromLink(tokens, () => isCurrent).then(async (result) => {
-      // A request put together before signing up is sent from Messages.
-      const nextPage = (await hasPendingBooking()) ? '/book' : '/home'
+      const nextPage = await findNextPage()
 
       if (!isCurrent) {
         return
