@@ -36,8 +36,8 @@ jobs:
       matrix:
         include:
           - iphone: iPhone 12 Pro
-            part: email-links-older-ios
-            tests: 18 17 19 6 7
+            part: bookings-older-ios
+            tests: 1 2 3 4 9 13 14
     steps:
       - uses: actions/checkout@v5
 
