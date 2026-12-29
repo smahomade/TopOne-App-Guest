@@ -24,21 +24,20 @@ permissions:
 
 env:
   # The run of iphone-full-test.yml that made the app
-  APP_FROM: "52164809716"
+  APP_FROM: "52523031050"
 
 jobs:
   test:
     name: ${{ matrix.iphone }}, ${{ matrix.part }}
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
-          # The app before the email link was fixed: both should fail here
           - iphone: iPhone 12 Pro
-            part: before-the-fix
-            tests: 17 18
+            part: email-links-older-ios
+            tests: 18 17 19 6 7
     steps:
       - uses: actions/checkout@v5
 
